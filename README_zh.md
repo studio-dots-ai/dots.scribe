@@ -1,0 +1,179 @@
+<div align="center">
+
+<img src="assets/logo.png" alt="dots.scribe" width="300" height="65">
+
+<p><a href="https://studio.dots.ai/"><img src="assets/dots_studio.png" alt="by dots studio" width="137" height="28"></a></p>
+
+<h3>直面鸡尾酒会难题：多说话人语音转写与日志</h3>
+
+<p><i>高召回重叠语音检出 — 盲测 <b>CHiME-8 NOTSOFAR-1</b> 达 <b>91.9% 持续重叠召回率 / 5.4% DER</b>。</i></p>
+
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 权重"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 权重"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <img src="https://img.shields.io/badge/Demo_Page-Coming_Soon-6D48C7.svg" alt="Demo Page: Coming soon"> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
+
+**[评测表现](#评测表现)** · **[快速开始](#快速开始)** · **[输出格式](#输出格式)** · **[TM2S 原理](#tm2s-工作原理)** · **[使用文档](docs/USAGE_zh.md)**
+
+<p><a href="README.md">English</a> | <b>简体中文</b></p>
+
+</div>
+
+> **🎯 重叠语音检出优先 — CHiME-8 NOTSOFAR-1 盲测亮点：** 在公认的鸡尾酒会单通道会议盲测集 **CHiME-8 NOTSOFAR-1**（160 场）上，**dots.scribe** 无需滑动窗口或外部聚类模块，端到端实现 **91.90% 持续重叠语音召回率**（≥600 ms 重叠段 ≥50% 覆盖召回，即我们定义的 `SOR@0.6s`）、**5.43% `DER@0.25s`** 与 **23.25% `tcp@5s`**。
+
+## 简介
+
+**dots.scribe** 将**重叠语音检出**放在首位。模型基于 Qwen3-Omni MoE Thinker 架构，面向真实鸡尾酒会级多人对话的工程可用性打造——在插话与多人叠讲时显式输出独立且时间重叠的说话人片段，而非漏检或吞并（**CHiME-8 NOTSOFAR-1** 盲测持续重叠召回率 **91.90%**，6 个双语会议集均值 **84.57%**，领先对比端到端模型 **+21–67 个百分点**），一次推理完整还原**谁在说、何时说、说了什么**，输出严格 Schema 校验的 JSON。
+
+<div align="center">
+  <img src="assets/demo_zh.gif" alt="dots.scribe：谁在说、何时说、说了什么" width="420" height="420">
+</div>
+
+> **🎧 Demo 页面 — 即将上线（Coming Soon）：** 多说话人会议与重叠语音听测展示页即将在此发布，敬请期待。
+
+- 🎙️ **高召回重叠语音检出**：面对真实会议中的插话与叠讲，为同时发言的说话人输出独立且时间重叠的片段（**CHiME-8 NOTSOFAR-1** 持续重叠召回率 **91.90%**；6 个会议集 **84.57%**），单次推理覆盖中、英、粤语与语码转换。
+- ⏱️ **TM2S 时间锚定**：在音频 token 序列内交错插入整秒文本锚点，为长音频提供密集时间参照。
+- 🧾 **严格 JSON，多格式导出**：经校验的 `{speaker_count, segments[]}` 契约，内置 `RTTM`、`SRT`、`VTT` 导出。
+- 🚀 **统一推理服务**：BF16 和 FP8 共用 vLLM `0.32.0` 启动器和 TM2S 插件，也支持可选的 Transformers 本地推理。
+
+## 评测表现
+
+在无滑动窗口、无外部聚类模块的端到端评测下，覆盖 **CHiME-8 NOTSOFAR-1** 官方单通道盲测集（160 场会议）与中英双语长短会议集（AMI、AliMeeting、AISHELL-4 共 6 个切分、2,359 条录音）。为量化真实叠讲场景下的可用性，我们提出**持续重叠语音召回率（`SOR@0.6s`）**——统计时长 ≥600 ms 的真实重叠区间中被预测重叠覆盖 ≥50% 的比例：
+
+<div align="center">
+
+| 评测集 | 持续重叠召回（`SOR@0.6s ↑`） | `DER@0.25s ↓` | `tcp@5s ↓` |
+|:---:|:---:|:---:|:---:|
+| **CHiME-8 NOTSOFAR-1**（单通道盲测，160 场） | **91.90%**（对比模型 19.6%–85.4%） | **5.43%** | **23.25%** |
+| **6 个双语会议切分**（AMI、AliMeeting、AISHELL-4；2,359 条） | **84.57%**（对比模型 17.2%–63.5%） | **6.28%** | **14.62%** |
+
+</div>
+
+<div align="center">
+  <img src="assets/benchmark_overview.png" alt="评测概览" width="860" height="470">
+</div>
+
+以上指标来自原始评测。权重精度和推理环境可能影响说话人数与时间戳，比较结果时请同时记录这两项配置。
+
+## 快速开始
+
+**1. 安装**
+
+CUDA 12.9 服务示例使用 Python 3.12 和具备兼容 GPU 的 Linux 环境。客户端支持 Python 3.10–3.14。
+
+```bash
+git clone https://github.com/studio-dots-ai/dots.scribe.git dots-scribe
+cd dots-scribe
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -c constraints/recommended.txt \
+  --extra-index-url https://wheels.vllm.ai/0.32.0/cu129 \
+  --extra-index-url https://download.pytorch.org/whl/cu129 \
+  "vllm==0.32.0+cu129" "torch==2.13.0+cu129" ".[vllm]"
+```
+
+仅客户端、Transformers、Docker 与开发环境的安装方式见 [docs/USAGE_zh.md](docs/USAGE_zh.md#安装方案)。
+
+**2. 启动服务**
+
+BF16 和 FP8 均使用 **vLLM 0.32.0** 和 `dots.scribe-serve` 的默认配置。服务地址为 `http://127.0.0.1:8000`，模型名为 `dots-scribe`。默认单卡（TP 1），上下文 40,960 个 token，显存使用比例 90%，最多 16 条并发序列，保留编译和 CUDA Graph。两种权重的 `--dtype` 均保留 `bfloat16`，vLLM 从权重配置读取 FP8 量化信息。
+
+在 [dots.scribe 模型合集](https://huggingface.co/collections/dots-studio/dotsscribe) 中选择权重。下表的仓库名可直接用于 `hf download`。
+
+<div align="center">
+
+| 精度 | Hugging Face 仓库 | 权重包大小 | 本地目录 | 使用说明 |
+|:---:|:---:|:---:|:---:|:---:|
+| FP8 | [dots-studio/dots.scribe-fp8](https://huggingface.co/dots-studio/dots.scribe-fp8) | 34.5 GB | `./dots.scribe-fp8` | 需要支持分块 FP8 计算的 GPU |
+| BF16 | [dots-studio/dots.scribe](https://huggingface.co/dots-studio/dots.scribe) | 63.5 GB | `./dots.scribe-bf16` | 原始微调精度 |
+
+</div>
+
+**FP8**
+
+```bash
+hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
+dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
+```
+
+**BF16**
+
+```bash
+hf download dots-studio/dots.scribe --local-dir ./dots.scribe-bf16
+dots.scribe-serve --model-name-or-path ./dots.scribe-bf16
+```
+
+> **⚠️ 重要：** **若直接调用 `vllm serve`，务必传入 `--mm-processor-cache-gb 0 --no-enable-prefix-caching`**，否则时间戳可能漂移。`dots.scribe-serve` 会自动带上这两个参数。详见 [手动运行 `vllm serve`](docs/USAGE_zh.md#手动运行-vllm-serve)。
+
+**3. 转写音频：**
+
+在第二个终端激活同一环境，将 `sample.wav` 替换为你的音频文件。客户端默认使用训练原版提示词和贪心解码。
+
+```bash
+dots.scribe --server http://127.0.0.1:8000 --audio sample.wav                          # 严格 JSON
+dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --format srt -o out.srt  # 字幕
+```
+
+```python
+from dots_scribe import DotsScribeClient
+
+client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
+result = client.transcribe("sample.wav")
+print(result.to_text())  # 另有 to_json()、to_rttm()、to_srt()、to_vtt()
+```
+
+不想起 GPU 服务？可用 Hugging Face Transformers 本地推理（`python -m pip install ".[hf]" -c constraints/recommended.txt`）：
+
+```bash
+dots.scribe --backend hf --model-name-or-path ./dots.scribe-bf16 --audio sample.wav --format text
+```
+
+## 输出格式
+
+```json
+{
+  "speaker_count": 2,
+  "segments": [
+    {
+      "speaker": "speaker_0",
+      "start_s": 0.42,
+      "end_s": 3.18,
+      "text": "大家早上好，我们先过一下今天的发布检查项。"
+    },
+    {
+      "speaker": "speaker_1",
+      "start_s": 2.85,
+      "end_s": 5.46,
+      "text": "好的，单元测试已经全部通过了。"
+    }
+  ]
+}
+```
+
+> **💡 提示：** 两个片段在 `2.85 s – 3.18 s` 重叠，因为此时两人同时说话；dots.scribe 会如实保留两个片段，不会为了消除重叠而修改时间戳。
+
+通过 `--format compact-json | json | rttm | srt | vtt | text` 切换输出格式。字段说明与示例见 [docs/USAGE_zh.md](docs/USAGE_zh.md#输出格式参考)。
+
+## TM2S 工作原理
+
+dots.scribe 在训练中使用 **TM2S**（2 秒交错时间锚点）：在 `<|audio_pad|>` 占位符序列中按精确帧偏移交错插入整秒文本锚点（`"0"`、`"2"`、`"4"` …），把音频 token 锚定到真实时间轴上。音频特征只写入 `<|audio_pad|>` 位置，锚点则是普通文本 token。
+
+<div align="center">
+  <img src="assets/tm2s_architecture.png" alt="TM2S：2 秒交错时间锚点" width="860" height="484">
+</div>
+
+推理侧与训练严格一致所需的 4 项运行时条件见 [docs/USAGE_zh.md](docs/USAGE_zh.md#tm2s-一致性条件)。
+
+## 引用
+
+```bibtex
+@misc{dots_scribe_2026,
+  title  = {dots.scribe Technical Report},
+  author = {dots.scribe Team},
+  year   = {2026},
+  note   = {Technical report coming soon}
+}
+```
+
+## 开源协议
+
+源代码基于 [Apache License 2.0](LICENSE) 开源；模型权重单独发布，遵循对应模型页公布的协议条款。dots.scribe 基于 [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni) 架构、Hugging Face [Transformers](https://github.com/huggingface/transformers) 与 [vLLM](https://github.com/vllm-project/vllm) 构建，为独立研发项目，与 Qwen 团队及 vLLM 项目无隶属或背书关系。转写包含个人信息的录音前，请确保已获得相关人员同意。

@@ -1,0 +1,179 @@
+<div align="center">
+
+<img src="assets/logo.png" alt="dots.scribe" width="300" height="65">
+
+<p><a href="https://studio.dots.ai/"><img src="assets/dots_studio.png" alt="by dots studio" width="137" height="28"></a></p>
+
+<h3>Solving the Cocktail Party: Multi-Speaker ASR &amp; Diarization</h3>
+
+<p><i>High-recall overlapping speech detection — <b>91.9% sustained overlap recall &amp; 5.4% DER</b> on blind <b>CHiME-8 NOTSOFAR-1</b>.</i></p>
+
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <img src="https://img.shields.io/badge/Demo_Page-Coming_Soon-6D48C7.svg" alt="Demo Page: Coming soon"> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
+
+**[Benchmarks](#benchmarks)** · **[Quick Start](#quick-start)** · **[Output](#output)** · **[How TM2S Works](#how-tm2s-works)** · **[Docs](docs/USAGE.md)**
+
+<p><b>English</b> | <a href="README_zh.md">简体中文</a></p>
+
+</div>
+
+> **🎯 Overlap-First Usability — CHiME-8 NOTSOFAR-1 Highlight:** On the blind single-channel **CHiME-8 NOTSOFAR-1** cocktail-party meeting benchmark (160 sessions), **dots.scribe** captures **91.90%** of sustained overlapping speech (≥600 ms overlap with ≥50% coverage, our `SOR@0.6s` metric) alongside **5.43% `DER@0.25s`** and **23.25% `tcp@5s`** — end-to-end with no sliding windows or external diarizers.
+
+## Overview
+
+**dots.scribe** puts **overlapping speech detection** first. Built on the Qwen3-Omni MoE Thinker architecture for real-world cocktail-party conversations, it explicitly detects and transcribes concurrent speakers instead of dropping interruptions (**91.90%** sustained overlap recall on blind **CHiME-8 NOTSOFAR-1**, **84.57%** across 6 bilingual meeting splits — **+21–67 pts** over competing end-to-end models), returning **who spoke, when, and what** as a single schema-valid JSON object.
+
+<div align="center">
+  <img src="assets/demo_en.gif" alt="dots.scribe: who spoke, when, and what" width="420" height="420">
+</div>
+
+> **🎧 Demo Page — Coming Soon:** Audio showcase demos for overlapping multi-speaker meetings and cross-talk will be published here soon.
+
+- 🎙️ **High-recall overlapping speech detection**: captures concurrent speakers as separate, time-overlapping segments rather than swallowing cross-talk (**91.90%** sustained overlap recall on CHiME-8 NOTSOFAR-1; **84.57%** across 6 meeting splits), covering Chinese, English, Cantonese, and code-switching in one pass.
+- ⏱️ **TM2S temporal grounding**: plain-text second anchors inside the audio token span give dense time references across long windows.
+- 🧾 **Strict JSON, many formats**: a validated `{speaker_count, segments[]}` contract with built-in `RTTM`, `SRT`, and `VTT` exporters.
+- 🚀 **Unified serving**: BF16 and FP8 use the same vLLM `0.32.0` launcher with TM2S; a standalone Transformers backend is optional.
+
+## Benchmarks
+
+Evaluated end-to-end without sliding windows or external diarizers on the blind single-channel **CHiME-8 NOTSOFAR-1** test set (160 sessions) and six bilingual short (≤60 s) and long-form (10+ min) meeting splits (AMI, AliMeeting, AISHELL-4; 2,359 recordings). To quantify real-world usability on cross-talk, we introduce **Sustained Overlap Recall (`SOR@0.6s`)** — the share of ≥600 ms overlapping speech intervals recalled with ≥50% temporal coverage:
+
+<div align="center">
+
+| Benchmark | Overlap Recall (`SOR@0.6s↑`) | `DER@0.25s↓` | `tcp@5s↓` |
+|:---:|:---:|:---:|:---:|
+| **CHiME-8 NOTSOFAR-1** *(blind single-channel, 160 sessions)* | **91.90%** *(others: 19.6%–85.4%)* | **5.43%** | **23.25%** |
+| **6 Bilingual Meeting Splits** *(AMI, AliMeeting, AISHELL-4; 2,359 clips)* | **84.57%** *(others: 17.2%–63.5%)* | **6.28%** | **14.62%** |
+
+</div>
+
+<div align="center">
+  <img src="assets/benchmark_overview.png" alt="Benchmark overview" width="860" height="470">
+</div>
+
+These benchmark results describe the original evaluation. Speaker counts and timestamps can vary with checkpoint precision and runtime. Record both when comparing results.
+
+## Quick Start
+
+**1. Install**
+
+Use Python 3.12 and a compatible Linux GPU for the CUDA 12.9 serving example. The client supports Python 3.10–3.14.
+
+```bash
+git clone https://github.com/studio-dots-ai/dots.scribe.git dots-scribe
+cd dots-scribe
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -c constraints/recommended.txt \
+  --extra-index-url https://wheels.vllm.ai/0.32.0/cu129 \
+  --extra-index-url https://download.pytorch.org/whl/cu129 \
+  "vllm==0.32.0+cu129" "torch==2.13.0+cu129" ".[vllm]"
+```
+
+Client-only, Transformers, Docker, and development setups: see [docs/USAGE.md](docs/USAGE.md#installation-profiles).
+
+**2. Launch the server**
+
+BF16 and FP8 use the same `dots.scribe-serve` defaults on **vLLM 0.32.0**. The launcher serves `dots-scribe` at `http://127.0.0.1:8000` on one GPU (TP 1), with a 40,960-token context, 90% GPU memory utilization and up to 16 sequences. It keeps compilation and CUDA Graphs enabled. Leave `--dtype` at `bfloat16` for both checkpoints. vLLM reads FP8 quantization from the checkpoint configuration.
+
+Choose a checkpoint from the [dots.scribe collection](https://huggingface.co/collections/dots-studio/dotsscribe). Each link below is also the repository ID for `hf download`.
+
+<div align="center">
+
+| Precision | Hugging Face repository | Download size | Local directory | Notes |
+|:---:|:---:|:---:|:---:|:---:|
+| FP8 | [dots-studio/dots.scribe-fp8](https://huggingface.co/dots-studio/dots.scribe-fp8) | 34.5 GB | `./dots.scribe-fp8` | Requires a GPU with blockwise FP8 support |
+| BF16 | [dots-studio/dots.scribe](https://huggingface.co/dots-studio/dots.scribe) | 63.5 GB | `./dots.scribe-bf16` | Original fine-tuned precision. |
+
+</div>
+
+**FP8**
+
+```bash
+hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
+dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
+```
+
+**BF16**
+
+```bash
+hf download dots-studio/dots.scribe --local-dir ./dots.scribe-bf16
+dots.scribe-serve --model-name-or-path ./dots.scribe-bf16
+```
+
+> **⚠️ Important:** **If you call `vllm serve` directly, always pass `--mm-processor-cache-gb 0 --no-enable-prefix-caching`**, otherwise timestamps can drift. `dots.scribe-serve` adds both automatically. See [Running `vllm serve` manually](docs/USAGE.md#running-vllm-serve-manually).
+
+**3. Transcribe:**
+
+In a second terminal, activate the same environment and replace `sample.wav` with your audio file. The client uses the training prompts and greedy decoding by default.
+
+```bash
+dots.scribe --server http://127.0.0.1:8000 --audio sample.wav                          # strict JSON
+dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --format srt -o out.srt  # subtitles
+```
+
+```python
+from dots_scribe import DotsScribeClient
+
+client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
+result = client.transcribe("sample.wav")
+print(result.to_text())  # also: to_json(), to_rttm(), to_srt(), to_vtt()
+```
+
+No GPU server? Run locally with Hugging Face Transformers (`python -m pip install ".[hf]" -c constraints/recommended.txt`):
+
+```bash
+dots.scribe --backend hf --model-name-or-path ./dots.scribe-bf16 --audio sample.wav --format text
+```
+
+## Output
+
+```json
+{
+  "speaker_count": 2,
+  "segments": [
+    {
+      "speaker": "speaker_0",
+      "start_s": 0.42,
+      "end_s": 3.18,
+      "text": "Good morning, everyone. Let's go through the release checklist."
+    },
+    {
+      "speaker": "speaker_1",
+      "start_s": 2.85,
+      "end_s": 5.46,
+      "text": "Sounds good. All unit tests are green."
+    }
+  ]
+}
+```
+
+> **💡 Tip:** The two segments overlap (`2.85 s – 3.18 s`) because both people talk at once; dots.scribe keeps both instead of trimming the overlap away.
+
+Switch formats with `--format compact-json | json | rttm | srt | vtt | text`. Field definitions and examples: [docs/USAGE.md](docs/USAGE.md#output-reference).
+
+## How TM2S Works
+
+dots.scribe is trained with **TM2S** (2-second interleaved time markers): integer second anchors (`"0"`, `"2"`, `"4"`, …) are interleaved inside the `<|audio_pad|>` span at exact frame offsets, anchoring audio tokens to wall-clock time. Audio features go only to `<|audio_pad|>` positions; the anchors are ordinary text tokens.
+
+<div align="center">
+  <img src="assets/tm2s_architecture.png" alt="TM2S: 2-second interleaved time markers" width="860" height="484">
+</div>
+
+The four runtime conditions for exact training/serving parity are listed in [docs/USAGE.md](docs/USAGE.md#tm2s-parity-conditions).
+
+## Citation
+
+```bibtex
+@misc{dots_scribe_2026,
+  title  = {dots.scribe Technical Report},
+  author = {dots.scribe Team},
+  year   = {2026},
+  note   = {Technical report coming soon}
+}
+```
+
+## License
+
+Source code is released under the [Apache License 2.0](LICENSE); model weights are distributed separately under the terms on their model cards. dots.scribe builds on the [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni) architecture, Hugging Face [Transformers](https://github.com/huggingface/transformers), and [vLLM](https://github.com/vllm-project/vllm), and is an independent project not affiliated with or endorsed by the Qwen team or the vLLM project. Please obtain proper consent before transcribing recordings that contain personal data.

@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.swp
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Local model weights & outputs
+/dots.scribe-bf16/
+/dots.scribe-fp8/
+pretrained_models/
+checkpoints/
+outputs/
+infer_output/
+tmp_*
+temp_*
+debug_*
+*.log
+
+# Audio files & transcript outputs
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.rttm
+*.srt
+*.vtt
+
+# Local environment secrets & keys
+.env
+.env.*
+*.pem
+*.key

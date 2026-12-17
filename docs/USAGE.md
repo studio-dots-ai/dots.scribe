@@ -1,0 +1,261 @@
+# dots.scribe Usage Guide
+
+**English** | [简体中文](USAGE_zh.md) · [Back to README](../README.md)
+
+- [Installation profiles](#installation-profiles)
+- [Docker](#docker)
+- [Transcription examples](#transcription-examples)
+- [Output reference](#output-reference)
+- [`dots.scribe` CLI](#dotsscribe-cli)
+- [`dots.scribe-serve` launcher](#dotsscribe-serve-launcher)
+- [Running `vllm serve` manually](#running-vllm-serve-manually)
+- [TM2S parity conditions](#tm2s-parity-conditions)
+- [Python API](#python-api)
+- [Evaluation](#evaluation)
+- [Verification and tests](#verification-and-tests)
+- [FAQ](#faq)
+- [Limitations](#limitations)
+
+## Installation profiles
+
+| Profile | Command | GPU |
+|---|---|---|
+| vLLM serving | See [README → Quick Start](../README.md#quick-start) | Required |
+| Client / CLI | `pip install -e ".[audio]"` | Not required |
+| Transformers | `pip install -e ".[hf]" -c constraints/recommended.txt` | Recommended |
+| Development | `pip install -e ".[dev]"` | Not required |
+
+BF16 and FP8 use the same `dots.scribe-serve` defaults on **vLLM 0.32.0**. The launcher serves `dots-scribe` at `http://127.0.0.1:8000` on one GPU (TP 1), with a 40,960-token context, 90% GPU memory utilization and up to 16 sequences. It keeps compilation and CUDA Graphs enabled. Leave `--dtype` at `bfloat16` for both checkpoints. vLLM reads FP8 quantization from the checkpoint configuration.
+
+The toolkit registers `dots_scribe_tm2s` through `vllm.general_plugins`. The launcher inserts two-second time markers and disables both multimodal processor caching and prefix caching to avoid timestamp drift.
+
+Weights are published in the [dots.scribe Hugging Face collection](https://huggingface.co/collections/dots-studio/dotsscribe):
+
+| Checkpoint | Download size | Local directory |
+|---|---:|---|
+| [BF16](https://huggingface.co/dots-studio/dots.scribe) | 63.5 GB | `./dots.scribe-bf16` |
+| [FP8](https://huggingface.co/dots-studio/dots.scribe-fp8) | 34.5 GB | `./dots.scribe-fp8` |
+
+## Docker
+
+For Docker, use the matching vLLM image with the toolkit checkout and a downloaded checkpoint. The example mounts BF16. For FP8, change only the host directory to `$PWD/dots.scribe-fp8`.
+
+```bash
+docker run --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
+  -v "$PWD/dots.scribe-bf16:/models/dots-scribe:ro" \
+  -v "$PWD:/workspace/dots-scribe:ro" \
+  --entrypoint bash vllm/vllm-openai:v0.32.0-cu129 -lc '
+    set -e
+    build_dir=$(mktemp -d)
+    cd /workspace/dots-scribe
+    cp -R pyproject.toml README.md LICENSE src "$build_dir/"
+    python -m pip install --no-deps "$build_dir"
+    python -m pip install soundfile librosa
+    dots.scribe-serve --model-name-or-path /models/dots-scribe --host 0.0.0.0
+  '
+```
+
+The server listens on `0.0.0.0` inside the container, while `-p 127.0.0.1:8000:8000` publishes it on the host loopback interface only. Keep this binding unless you have your own authentication layer in front of the server.
+
+## Transcription examples
+
+```bash
+# NIST RTTM for DER scoring
+dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --format rttm -o sample.rttm
+
+# Verify byte-identical greedy determinism across 2 runs
+dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --repeat 2
+
+# No server: local Hugging Face Transformers backend (Transformers profile)
+dots.scribe --backend hf --model-name-or-path ./dots.scribe-bf16 --audio sample.wav --format text
+```
+
+```python
+from dots_scribe import DotsScribeClient
+from dots_scribe.hf_runtime import DotsScribeHF
+
+client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
+results = client.transcribe_batch(["clip_1.wav", "clip_2.wav"], max_workers=4)
+
+runtime = DotsScribeHF("./dots.scribe-bf16", device_map="auto", dtype="bfloat16")
+print(runtime.transcribe("sample.wav").to_json(compact=True))
+```
+
+A runnable example is in [scripts/example_client.py](../scripts/example_client.py).
+
+## Output reference
+
+<div align="center">
+  <img src="../assets/task_overview.png" alt="dots.scribe task overview" width="680" height="599">
+</div>
+
+| Field | Type | Description |
+|---|---|---|
+| `speaker_count` | `int` | Number of unique speakers |
+| `segments[].speaker` | `str` | `speaker_0`, `speaker_1`, … numbered by first appearance |
+| `segments[].start_s` / `end_s` | `float` | Segment start / end time in seconds |
+| `segments[].text` | `str` | Verbatim transcript in the spoken language |
+
+| `--format` | Output | Typical use |
+|---|---|---|
+| `compact-json` *(default)* | Canonical `{speaker_count, segments[]}` | Downstream pipelines |
+| `json` | Adds `strict_json_ok`, `raw_text`, `duration_s`, `elapsed_s`, `finish_reason`, `model` | Debugging |
+| `rttm` | NIST RTTM speaker turns | DER scoring |
+| `srt` / `vtt` | Subtitles with `[speaker_N]` / `<v speaker_N>` tags | Video / web players |
+| `text` | `[start - end] speaker: text` lines | Quick reading |
+
+```text
+# --format rttm
+SPEAKER sample 1 0.420 2.760 <NA> <NA> speaker_0 <NA> <NA>
+SPEAKER sample 1 2.850 2.610 <NA> <NA> speaker_1 <NA> <NA>
+
+# --format srt
+1
+00:00:00,420 --> 00:00:03,180
+[speaker_0] Good morning, everyone. Let's go through the release checklist.
+
+# --format vtt
+WEBVTT
+
+00:00:00.420 --> 00:00:03.180
+<v speaker_0>Good morning, everyone. Let's go through the release checklist.
+
+# --format text
+[0000.42 - 0003.18] speaker_0: Good morning, everyone. Let's go through the release checklist.
+[0002.85 - 0005.46] speaker_1: Sounds good. All unit tests are green.
+```
+
+Default prompts live in [prompts/system_prompt.txt](../prompts/system_prompt.txt) and [prompts/user_prompt.txt](../prompts/user_prompt.txt); override them with `--system-prompt-file` / `--user-prompt-file`.
+
+## `dots.scribe` CLI
+
+| Flag | Default | Description |
+|---|---|---|
+| `--audio` | *(required)* | Input audio (`wav`, `flac`, `mp3`, `m4a`, `ogg`) |
+| `--backend` | `vllm` | `vllm` (server) or `hf` (local Transformers) |
+| `--server` | `http://127.0.0.1:8000` | Server URL (`vllm` backend) |
+| `--model` | `dots-scribe` | Served model name (`vllm` backend) |
+| `--api-key` | `$DOTS_SCRIBE_API_KEY` | Optional Bearer token (prefer the env var) |
+| `--allow-insecure-http` | off | Allow Bearer credentials over plaintext HTTP to non-loopback hosts |
+| `--model-name-or-path` | — | Checkpoint path or HF repo ID (required with `--backend hf`) |
+| `--trust-remote-code` | off | Opt in to custom model code (`hf` backend) |
+| `--dtype` / `--device-map` | `bfloat16` / `auto` | `hf` backend options |
+| `--format` | `compact-json` | `compact-json`, `json`, `rttm`, `srt`, `vtt`, `text` |
+| `--output`, `-o` | stdout | Output file |
+| `--temperature` / `--top-p` | `0.0` / `1.0` | Sampling (greedy by default) |
+| `--max-tokens` | auto | `min(22000, max(4096, int(duration_s * 18) + 2048))` |
+| `--timeout` | `600.0` | HTTP timeout in seconds |
+| `--repeat` | `1` | Run N greedy repeats and compare output hashes |
+| `--system-prompt[-file]` / `--user-prompt[-file]` | built-in | Override prompts |
+
+Exit codes: `0` success · `2` output violated the strict JSON contract · `3` `--repeat` outputs differ.
+
+## `dots.scribe-serve` launcher
+
+| Flag | Default | Description |
+|---|---|---|
+| `--model-name-or-path` | *(required)* | Checkpoint directory or HF repo ID |
+| `--served-model-name` | `dots-scribe` | Model ID exposed by the API |
+| `--host` / `--port` | `127.0.0.1` / `8000` | Bind address |
+| `--dtype` | `bfloat16` | Model dtype |
+| `--tensor-parallel-size` | `1` | Tensor parallel size |
+| `--max-model-len` | `40960` | Maximum context length |
+| `--gpu-memory-utilization` | `0.90` | GPU memory fraction |
+| `--max-num-seqs` | `16` | Maximum concurrent sequences |
+| `--allowed-local-media-path` | — | Forwarded to vLLM |
+| `--time-marker-interval-s` / `--time-marker-format` | `2.0` / `seconds` | Keep the trained defaults |
+| `--trust-remote-code` | off | Opt in to forwarding `--trust-remote-code` |
+| `--dry-run` | off | Print the resolved environment and command only |
+| `-- <args>` | — | Extra flags forwarded to `vllm serve` |
+
+The launcher always sets `VLLM_PLUGINS=dots_scribe_tm2s` (appended to any existing list) plus the TM2S environment variables, and adds `--mm-processor-cache-gb 0 --no-enable-prefix-caching`, `--limit-mm-per-prompt '{"audio": 1}'`, and `--compilation-config '{"pass_config": {"fuse_allreduce_rms": false}}'`. `scripts/serve_vllm.sh` is an equivalent shell launcher configured via `MODEL_PATH`, `PORT`, `TP_SIZE`, and similar environment variables.
+
+## Running `vllm serve` manually
+
+Install `dots.scribe` into the same Python environment as vLLM (so the plugin entry point is registered), then:
+
+```bash
+export VLLM_PLUGINS="dots_scribe_tm2s"
+export DOTS_AUDIO_TIME_MARKER_INTERVAL_S="2.0"
+export DOTS_AUDIO_TIME_MARKER_FORMAT="seconds"
+export DOTS_AUDIO_PAD_HOP="0"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
+export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+
+vllm serve ./dots.scribe-bf16 \
+  --served-model-name dots-scribe \
+  --host 127.0.0.1 --port 8000 \
+  --dtype bfloat16 \
+  --tensor-parallel-size 1 \
+  --max-model-len 40960 \
+  --gpu-memory-utilization 0.90 \
+  --max-num-seqs 16 \
+  --mm-processor-cache-gb 0 \
+  --no-enable-prefix-caching \
+  --limit-mm-per-prompt '{"audio": 1}' \
+  --compilation-config '{"pass_config": {"fuse_allreduce_rms": false}}'
+```
+
+> **⚠️ Caution:** **Never drop `--mm-processor-cache-gb 0 --no-enable-prefix-caching`.** Cached multimodal placeholders or prefix KV blocks can cause timestamp drift.
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `VLLM_PLUGINS` | `dots_scribe_tm2s` | Load the dots.scribe vLLM plugin |
+| `DOTS_AUDIO_TIME_MARKER_INTERVAL_S` | `2.0` | TM2S anchor interval; unset = stock vLLM behavior |
+| `DOTS_AUDIO_TIME_MARKER_FORMAT` | `seconds` | Anchor text format |
+| `DOTS_AUDIO_PAD_HOP` | `0` | Keep raw `len(waveform) // hop_length` mel frames |
+
+## TM2S parity conditions
+
+Audio encoder features are scattered **only** onto `<|audio_pad|>` positions, while the interleaved anchors are ordinary text embeddings. Exact training/serving parity under vLLM requires four runtime conditions, all handled by the `dots_scribe_tm2s` plugin and `dots.scribe-serve`:
+
+1. **`DOTS_AUDIO_PAD_HOP=0`**: keep raw `len(waveform) // hop_length` mel frames, without zero-padding to a hop multiple.
+2. **TM2S interleaving and the `placeholder.is_embed` mask**: anchors are inserted inside `<|audio_pad|>`, and audio embeddings go strictly onto `<|audio_pad|>` tokens.
+3. **mRoPE span accounting**: pads and anchors up to `<|audio_end|>` are counted, so position IDs stay sequential and identical to Hugging Face `get_rope_index`.
+4. **Caching disabled**: **`--mm-processor-cache-gb 0 --no-enable-prefix-caching`**, so every clip gets its own exact per-waveform TM2S positions.
+
+## Python API
+
+| Object | Key members |
+|---|---|
+| `DotsScribeClient(base_url, model, *, api_key, system_prompt, user_prompt, timeout_s, allow_insecure_http)` | `transcribe()`, `transcribe_batch(paths, max_workers=...)`, `verify_determinism()` |
+| `DotsScribeHF(model_name_or_path, *, device_map, dtype, attn_implementation, trust_remote_code, ...)` | `transcribe()` |
+| `TranscriptionResult` | `speaker_count`, `segments`, `strict_json_ok`, …; `to_json()`, `to_rttm()`, `to_srt()`, `to_vtt()`, `to_text()` |
+
+## Evaluation
+
+| Metric | Tool | Input |
+|---|---|---|
+| `DER` | `pyannote.metrics` | `--format rttm` files |
+| `cpWER` / `tcpWER` / `ORC-WER` | [MeetEval](https://github.com/fgnt/meeteval) | `segments[]` mapped to SegLST (`speaker`, `start_time`, `end_time`, `words`, `session_id`) |
+
+## Verification and tests
+
+```bash
+# CPU-only: checks plugin loading, token layout, embed mask, and mRoPE parity vs Hugging Face
+python scripts/verify_tm2s_parity.py --model-name-or-path ./dots.scribe-bf16
+
+pytest -v
+```
+
+## FAQ
+
+**"vLLM plugin 'dots_scribe_tm2s' is not registered"** — install `dots.scribe` into the same environment as vLLM (`pip install --no-deps -e .`); setting `PYTHONPATH` alone is not enough.
+
+**Timestamps drift** — make sure the server runs with `--mm-processor-cache-gb 0 --no-enable-prefix-caching` and the TM2S environment variables. `dots.scribe-serve --model-name-or-path ./dots.scribe-bf16 --dry-run` prints what will be launched.
+
+**FlashInfer sampler JIT errors** — run `export VLLM_USE_FLASHINFER_SAMPLER=0` before starting the server.
+
+**Exit code 2** — the output did not fully satisfy the strict JSON contract. Re-run with `--format json` and check `raw_text` / `finish_reason`; raise `--max-tokens` if it is `length`.
+
+**Exit code 3 with `--repeat`** — repeated greedy runs differed; confirm the server uses the launcher defaults.
+
+**Maximum audio length** — best accuracy up to several minutes per call (`--max-model-len 40960`). Split longer recordings into overlapping windows and link speakers across windows.
+
+**`--backend hf` fails with "requires optional HF dependencies"** — install the Transformers profile: `pip install -e ".[hf]" -c constraints/recommended.txt`.
+
+## Limitations
+
+- **Audio length**: best accuracy on clips of up to several minutes per call; split multi-hour recordings into overlapping windows.
+- **Acoustic extremes**: heavy noise, severe clipping, or many similar voices talking at once may still cause speaker confusion or missed short interjections.
+- **Privacy and consent**: obtain proper authorization and consent before transcribing recordings that contain personal data.
