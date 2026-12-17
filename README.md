@@ -10,7 +10,7 @@
 
 <p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
-<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <img src="https://img.shields.io/badge/Demo_Page-Coming_Soon-6D48C7.svg" alt="Demo Page: Coming soon"> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="Interactive demo"></a> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
 
 **[Benchmarks](#benchmarks)** · **[Quick Start](#quick-start)** · **[Output](#output)** · **[How TM2S Works](#how-tm2s-works)** · **[Docs](docs/USAGE.md)**
 
@@ -28,7 +28,7 @@
   <img src="assets/demo_en.gif" alt="dots.scribe: who spoke, when, and what" width="420" height="420">
 </div>
 
-> **🎧 Demo Page — Coming Soon:** Audio showcase demos for overlapping multi-speaker meetings and cross-talk will be published here soon.
+> 🎧 **[Try the interactive demo](https://studio-dots-ai.github.io/dots.scribe/)** · Listen to eight meeting excerpts and a scene from *Crows and Sparrows*. Select a turn to hear it and see which speakers overlap.
 
 - 🎙️ **High-recall overlapping speech detection**: captures concurrent speakers as separate, time-overlapping segments rather than swallowing cross-talk (**91.90%** sustained overlap recall on CHiME-8 NOTSOFAR-1; **84.57%** across 6 meeting splits), covering Chinese, English, Cantonese, and code-switching in one pass.
 - ⏱️ **TM2S temporal grounding**: plain-text second anchors inside the audio token span give dense time references across long windows.
