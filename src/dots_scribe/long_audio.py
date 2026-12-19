@@ -1,0 +1,630 @@
+"""Hour-scale multi-speaker transcription via chunking and AHC + PLDA-VBx stitching.
+
+Splits long recordings (30 minutes to multiple hours) into pause-aligned chunks
+within dots.scribe's high-accuracy single-pass window, transcribes and diarizes
+each chunk with dots.scribe, extracts WeSpeaker ResNet34-LM x-vectors from
+non-overlapping single-speaker speech, and aligns speaker identities globally
+across all chunks via two-stage AHC + PLDA-VBx clustering.
+"""
+
+from __future__ import annotations
+
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Sequence
+
+import numpy as np
+import soundfile as sf
+from pydantic import BaseModel, Field, model_validator
+
+from dots_scribe.audio import TARGET_SAMPLE_RATE, load_audio_mono_16k
+from dots_scribe.schema import Segment, TranscriptionResult
+from dots_scribe.speaker_embeddings import (
+    DEFAULT_WESPEAKER_REPO,
+    WeSpeakerResNet34Extractor,
+    collect_speaker_audio_windows,
+    extract_non_overlapping_intervals,
+    merge_intervals,
+)
+from dots_scribe.vbx import (
+    DEFAULT_PLDA_REPO,
+    DEFAULT_PLDA_SUBFOLDER,
+    PLDATransform,
+    ahc_plda_vbx_cluster,
+)
+
+
+class LongAudioConfig(BaseModel):
+    """Configuration for hour-scale chunked inference and VBx speaker stitching."""
+
+    # Chunking parameters
+    chunk_duration_s: float = Field(
+        600.0,
+        gt=30.0,
+        le=1800.0,
+        description="Target chunk duration in seconds (default: 600s / 10 min).",
+    )
+    chunk_overlap_s: float = Field(
+        0.0,
+        ge=0.0,
+        le=60.0,
+        description="Optional symmetric overlap added around internal chunk boundaries (seconds).",
+    )
+    boundary_search_s: float = Field(
+        15.0,
+        ge=0.0,
+        le=60.0,
+        description="Half-width (seconds) searched around each split point for a low-energy pause.",
+    )
+    min_tail_chunk_s: float = Field(
+        60.0,
+        ge=0.0,
+        le=300.0,
+        description="Absorb trailing remainders shorter than this duration into the preceding chunk.",
+    )
+    max_workers: int = Field(
+        1,
+        ge=1,
+        description="Number of chunks to transcribe concurrently (use >1 with vLLM server).",
+    )
+
+    # Speaker embedding extraction parameters
+    embedding_model: str = Field(
+        DEFAULT_WESPEAKER_REPO,
+        description="WeSpeaker ResNet34-LM HF repo id or local checkpoint path.",
+    )
+    plda_model: str = Field(
+        DEFAULT_PLDA_REPO,
+        description="PLDA HF repo id or local directory containing xvec_transform.npz and plda.npz.",
+    )
+    plda_subfolder: str | None = Field(
+        DEFAULT_PLDA_SUBFOLDER,
+        description="Subfolder inside plda_model repo holding PLDA .npz files.",
+    )
+    embedding_device: str = Field(
+        "auto",
+        description="Device for WeSpeaker ResNet34-LM ('auto', 'cuda', or 'cpu').",
+    )
+    embedding_batch_size: int = Field(32, ge=1)
+    embedding_window_s: float = Field(
+        5.0,
+        ge=0.0,
+        description="Sub-window duration (s) for clean-speech x-vector extraction (0 = single pooled clip).",
+    )
+    embedding_step_s: float = Field(
+        2.5,
+        gt=0.0,
+        description="Stride (s) between consecutive x-vector sub-windows.",
+    )
+    min_speech_s: float = Field(
+        0.5,
+        ge=0.0,
+        description="Minimum solo non-overlapping speech (s) before falling back to all speaker speech.",
+    )
+    max_windows_per_speaker: int = Field(
+        24,
+        ge=1,
+        description="Maximum sub-windows extracted per (chunk, local_speaker).",
+    )
+
+    # Two-stage AHC + PLDA-VBx clustering parameters (tuned on AMI, AliMeeting, AISHELL-4, Earnings21)
+    ahc_threshold: float = Field(
+        0.65,
+        gt=0.0,
+        le=2.0,
+        description="Stage-1 AHC Euclidean distance threshold (centroid linkage on unit x-vectors).",
+    )
+    vbx_fa: float = Field(
+        0.22,
+        gt=0.0,
+        description="Stage-2 VBx acoustic scaling factor Fa.",
+    )
+    vbx_fb: float = Field(
+        0.8,
+        gt=0.0,
+        description="Stage-2 VBx speaker regularization factor Fb.",
+    )
+    vbx_max_iters: int = Field(
+        20,
+        ge=1,
+        description="Maximum VBx variational inference iterations.",
+    )
+    vbx_init_smoothing: float = Field(
+        7.0,
+        description="Softmax temperature for converting AHC labels into initial VBx responsibilities.",
+    )
+    min_cluster_weight: float = Field(
+        1e-7,
+        ge=0.0,
+        description="Minimum VBx speaker prior weight pi required to retain a cluster.",
+    )
+    constrained_assignment: bool = Field(
+        False,
+        description="Use per-chunk Hungarian 1-to-1 assignment onto global centroids (False allows merging within-chunk over-splits).",
+    )
+    assignment_mode: str = Field(
+        "vbx_posterior",
+        description="Cluster assignment score: 'vbx_posterior' (default) or 'centroid_cosine'.",
+    )
+    num_speakers: int | None = Field(default=None, ge=1)
+    min_speakers: int | None = Field(default=None, ge=1)
+    max_speakers: int | None = Field(default=None, ge=1)
+    hf_token: str | None = Field(default=None)
+    cache_dir: str | None = Field(default=None)
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> LongAudioConfig:
+        if self.chunk_overlap_s * 2.0 >= self.chunk_duration_s:
+            raise ValueError(
+                "chunk_overlap_s must be strictly less than half of chunk_duration_s."
+            )
+        if (
+            self.min_speakers is not None
+            and self.max_speakers is not None
+            and self.min_speakers > self.max_speakers
+        ):
+            raise ValueError("min_speakers must be <= max_speakers.")
+        if self.assignment_mode not in ("centroid_cosine", "vbx_posterior"):
+            raise ValueError(
+                f"Unsupported assignment_mode {self.assignment_mode!r}; "
+                "use 'centroid_cosine' or 'vbx_posterior'."
+            )
+        return self
+
+
+@dataclass(frozen=True)
+class AudioChunkWindow:
+    """Temporal bounds for one chunk inside a full-length recording."""
+
+    index: int
+    start_s: float
+    end_s: float
+    keep_start_s: float
+    keep_end_s: float
+
+    @property
+    def duration_s(self) -> float:
+        return max(0.0, self.end_s - self.start_s)
+
+
+def _find_pause_split(
+    waveform: np.ndarray,
+    sample_rate: int,
+    target_s: float,
+    *,
+    search_s: float,
+    min_s: float,
+    max_s: float,
+) -> float:
+    """Locate a low-energy pause near ``target_s`` to avoid splitting mid-word."""
+    if search_s <= 0.0:
+        return float(np.clip(target_s, min_s, max_s))
+
+    lo_s = max(min_s, target_s - search_s)
+    hi_s = min(max_s, target_s + search_s)
+    if hi_s <= lo_s + 0.35:
+        return float(np.clip(target_s, min_s, max_s))
+
+    i0 = max(0, int(round(lo_s * sample_rate)))
+    i1 = min(len(waveform), int(round(hi_s * sample_rate)))
+    region = waveform[i0:i1]
+    win = max(1, int(round(0.30 * sample_rate)))
+    hop = max(1, int(round(0.10 * sample_rate)))
+    if len(region) <= win:
+        return float(np.clip(target_s, min_s, max_s))
+
+    # Vectorized cumulative-sum sliding RMS energy
+    sq = np.square(region.astype(np.float64))
+    csum = np.empty(len(sq) + 1, dtype=np.float64)
+    csum[0] = 0.0
+    np.cumsum(sq, out=csum[1:])
+
+    starts = np.arange(0, len(sq) - win + 1, hop)
+    rms = np.sqrt(np.maximum((csum[starts + win] - csum[starts]) / float(win), 0.0))
+    centers_s = lo_s + (starts + 0.5 * win) / float(sample_rate)
+
+    # Normalize energy and add a mild preference for splits close to target_s
+    scale = float(np.percentile(rms, 90)) + 1e-8
+    norm_rms = rms / scale
+    dist_penalty = 0.08 * np.square((centers_s - target_s) / max(search_s, 1e-6))
+    best_idx = int(np.argmin(norm_rms + dist_penalty))
+    return float(round(centers_s[best_idx], 3))
+
+
+def plan_audio_chunks(
+    waveform: np.ndarray,
+    sample_rate: int,
+    *,
+    chunk_duration_s: float = 600.0,
+    chunk_overlap_s: float = 0.0,
+    boundary_search_s: float = 15.0,
+    min_tail_chunk_s: float = 60.0,
+) -> list[AudioChunkWindow]:
+    """Partition an audio waveform into pause-aligned chunks with ownership bounds."""
+    duration_s = float(len(waveform)) / float(sample_rate) if sample_rate > 0 else 0.0
+    if duration_s <= 0.0:
+        return []
+    if duration_s <= chunk_duration_s + min_tail_chunk_s:
+        return [
+            AudioChunkWindow(
+                index=0,
+                start_s=0.0,
+                end_s=round(duration_s, 3),
+                keep_start_s=0.0,
+                keep_end_s=round(duration_s, 3),
+            )
+        ]
+
+    boundaries: list[float] = [0.0]
+    cursor_s = 0.0
+    while duration_s - cursor_s > chunk_duration_s + min_tail_chunk_s:
+        target_s = cursor_s + chunk_duration_s
+        split_s = _find_pause_split(
+            waveform,
+            sample_rate,
+            target_s,
+            search_s=boundary_search_s,
+            min_s=cursor_s + max(30.0, chunk_duration_s * 0.5),
+            max_s=duration_s - max(30.0, min_tail_chunk_s * 0.5),
+        )
+        boundaries.append(split_s)
+        cursor_s = split_s
+    boundaries.append(round(duration_s, 3))
+
+    chunks: list[AudioChunkWindow] = []
+    half_ov = 0.5 * float(chunk_overlap_s)
+    num_chunks = len(boundaries) - 1
+    for idx in range(num_chunks):
+        keep_start = boundaries[idx]
+        keep_end = boundaries[idx + 1]
+        start_s = 0.0 if idx == 0 else max(0.0, round(keep_start - half_ov, 3))
+        end_s = (
+            round(duration_s, 3)
+            if idx == num_chunks - 1
+            else min(round(duration_s, 3), round(keep_end + half_ov, 3))
+        )
+        chunks.append(
+            AudioChunkWindow(
+                index=idx,
+                start_s=start_s,
+                end_s=end_s,
+                keep_start_s=keep_start,
+                keep_end_s=keep_end,
+            )
+        )
+    return chunks
+
+
+def _canonicalize_speakers(segments: list[Segment]) -> list[Segment]:
+    """Renumber speakers chronologically as ``speaker_0, speaker_1, ...``."""
+    ordered = sorted(segments, key=lambda s: (s.start_s, s.end_s))
+    remap: dict[str, str] = {}
+    out: list[Segment] = []
+    for seg in ordered:
+        if seg.speaker not in remap:
+            remap[seg.speaker] = f"speaker_{len(remap)}"
+        out.append(
+            Segment(
+                speaker=remap[seg.speaker],
+                start_s=round(float(seg.start_s), 2),
+                end_s=round(float(seg.end_s), 2),
+                text=seg.text,
+            )
+        )
+    return out
+
+
+def stitch_chunk_results(
+    waveform: np.ndarray,
+    sample_rate: int,
+    chunks: Sequence[AudioChunkWindow],
+    chunk_results: Sequence[TranscriptionResult],
+    *,
+    config: LongAudioConfig | None = None,
+    extractor: WeSpeakerResNet34Extractor | None = None,
+    plda: PLDATransform | None = None,
+) -> TranscriptionResult:
+    """Align local speaker IDs across chunk results via WeSpeaker + AHC + PLDA-VBx.
+
+    This pure stitching entrypoint can also be called directly on precomputed
+    chunk-level :class:`TranscriptionResult` objects from offline/batch jobs.
+    """
+    if len(chunks) != len(chunk_results):
+        raise ValueError(
+            f"chunks length ({len(chunks)}) must match chunk_results length ({len(chunk_results)})."
+        )
+
+    cfg = config or LongAudioConfig()
+    total_duration_s = (
+        round(float(len(waveform)) / float(sample_rate), 3) if sample_rate > 0 else 0.0
+    )
+    total_elapsed = sum(r.elapsed_s for r in chunk_results if r.elapsed_s is not None)
+    elapsed_out = (
+        round(total_elapsed, 3)
+        if any(r.elapsed_s is not None for r in chunk_results)
+        else None
+    )
+    strict_ok = all(r.strict_json_ok for r in chunk_results)
+    finish_reasons = [r.finish_reason for r in chunk_results if r.finish_reason]
+    finish_out = (
+        "length"
+        if "length" in finish_reasons
+        else (finish_reasons[0] if finish_reasons else None)
+    )
+    model_name = next((r.model for r in chunk_results if r.model), None)
+
+    if not chunks:
+        return TranscriptionResult(
+            speaker_count=0,
+            segments=[],
+            strict_json_ok=strict_ok,
+            raw_text="",
+            duration_s=total_duration_s,
+            elapsed_s=elapsed_out,
+            finish_reason=finish_out,
+            model=model_name,
+        )
+
+    # Single-chunk fast path: no clustering needed
+    if len(chunks) == 1:
+        shifted = [
+            Segment(
+                speaker=seg.speaker,
+                start_s=max(0.0, round(seg.start_s + chunks[0].start_s, 2)),
+                end_s=min(total_duration_s, round(seg.end_s + chunks[0].start_s, 2))
+                if total_duration_s > 0
+                else round(seg.end_s + chunks[0].start_s, 2),
+                text=seg.text,
+            )
+            for seg in chunk_results[0].segments
+            if seg.end_s > seg.start_s
+        ]
+        canonical = _canonicalize_speakers([s for s in shifted if s.end_s > s.start_s])
+        return TranscriptionResult(
+            speaker_count=len({s.speaker for s in canonical}),
+            segments=canonical,
+            strict_json_ok=strict_ok,
+            raw_text=chunk_results[0].raw_text,
+            duration_s=total_duration_s,
+            elapsed_s=elapsed_out,
+            finish_reason=finish_out,
+            model=model_name,
+        )
+
+    # Collect clean non-overlapping speech sub-windows per (chunk_idx, local_speaker)
+    entity_keys: list[tuple[int, str]] = []
+    entity_chunk_ids: list[int] = []
+    all_windows: list[np.ndarray] = []
+    window_entity_ids: list[int] = []
+    missing_entities: list[tuple[int, str]] = []
+
+    for chunk, res in zip(chunks, chunk_results):
+        c_start_sample = max(0, int(round(chunk.start_s * sample_rate)))
+        c_end_sample = min(len(waveform), int(round(chunk.end_s * sample_rate)))
+        chunk_wav = waveform[c_start_sample:c_end_sample]
+        chunk_dur = float(len(chunk_wav)) / float(sample_rate)
+
+        speaker_spans: dict[str, list[tuple[float, float]]] = {}
+        for seg in res.segments:
+            st = max(0.0, min(chunk_dur, float(seg.start_s)))
+            et = max(st, min(chunk_dur, float(seg.end_s)))
+            if et > st:
+                speaker_spans.setdefault(seg.speaker, []).append((st, et))
+
+        if not speaker_spans:
+            continue
+
+        solo_spans = extract_non_overlapping_intervals(speaker_spans)
+        for local_spk in sorted(speaker_spans.keys()):
+            pure = solo_spans.get(local_spk, [])
+            pure_dur = sum(et - st for st, et in pure)
+            chosen_spans = (
+                pure
+                if pure_dur >= cfg.min_speech_s
+                else merge_intervals(speaker_spans[local_spk])
+            )
+
+            windows = collect_speaker_audio_windows(
+                chunk_wav,
+                sample_rate,
+                chosen_spans,
+                window_s=cfg.embedding_window_s,
+                step_s=cfg.embedding_step_s,
+                max_windows=cfg.max_windows_per_speaker,
+            )
+            if not windows:
+                missing_entities.append((chunk.index, local_spk))
+                continue
+
+            eid = len(entity_keys)
+            entity_keys.append((chunk.index, local_spk))
+            entity_chunk_ids.append(chunk.index)
+            for w in windows:
+                all_windows.append(w)
+                window_entity_ids.append(eid)
+
+    # Extract WeSpeaker ResNet34-LM x-vectors and run two-stage AHC + PLDA-VBx
+    mapping: dict[tuple[int, str], str] = {}
+    if all_windows:
+        emb_extractor = extractor or WeSpeakerResNet34Extractor(
+            cfg.embedding_model,
+            device=cfg.embedding_device,
+            hf_token=cfg.hf_token,
+            cache_dir=cfg.cache_dir,
+        )
+        plda_tf = plda or PLDATransform.from_pretrained(
+            cfg.plda_model,
+            subfolder=cfg.plda_subfolder,
+            hf_token=cfg.hf_token,
+            cache_dir=cfg.cache_dir,
+        )
+        raw_embeddings = emb_extractor.extract_waveforms(
+            all_windows,
+            sample_rate=sample_rate,
+            batch_size=cfg.embedding_batch_size,
+        )
+        cluster_res = ahc_plda_vbx_cluster(
+            raw_embeddings,
+            plda_tf,
+            entity_ids=window_entity_ids,
+            entity_chunk_ids=entity_chunk_ids,
+            ahc_threshold=cfg.ahc_threshold,
+            fa=cfg.vbx_fa,
+            fb=cfg.vbx_fb,
+            max_iters=cfg.vbx_max_iters,
+            init_smoothing=cfg.vbx_init_smoothing,
+            min_cluster_weight=cfg.min_cluster_weight,
+            num_speakers=cfg.num_speakers,
+            min_speakers=cfg.min_speakers,
+            max_speakers=cfg.max_speakers,
+            constrained_assignment=cfg.constrained_assignment,
+            assignment_mode=cfg.assignment_mode,
+        )
+        for eid, key in enumerate(entity_keys):
+            mapping[key] = f"global_{int(cluster_res.entity_labels[eid])}"
+
+    # Fallback labels for ultra-short (<0.1s) speakers that yielded no valid windows
+    next_fallback = 0
+    for key in missing_entities:
+        mapping[key] = f"fallback_{next_fallback}"
+        next_fallback += 1
+
+    # Reconstruct global timeline and deduplicate any chunk-overlap boundary region
+    stitched: list[Segment] = []
+    num_chunks = len(chunks)
+    for chunk, res in zip(chunks, chunk_results):
+        is_first = chunk.index == 0
+        is_last = chunk.index == num_chunks - 1
+        for seg in res.segments:
+            g_start = max(0.0, seg.start_s + chunk.start_s)
+            g_end = (
+                min(total_duration_s, seg.end_s + chunk.start_s)
+                if total_duration_s > 0
+                else seg.end_s + chunk.start_s
+            )
+            if g_end <= g_start:
+                continue
+            mid = 0.5 * (g_start + g_end)
+            in_left = is_first or (mid >= chunk.keep_start_s)
+            in_right = is_last or (mid < chunk.keep_end_s)
+            if not (in_left and in_right):
+                continue
+            global_spk = mapping.get((chunk.index, seg.speaker), seg.speaker)
+            stitched.append(
+                Segment(
+                    speaker=global_spk,
+                    start_s=round(g_start, 2),
+                    end_s=round(g_end, 2),
+                    text=seg.text,
+                )
+            )
+
+    canonical = _canonicalize_speakers([s for s in stitched if s.end_s > s.start_s])
+    return TranscriptionResult(
+        speaker_count=len({s.speaker for s in canonical}),
+        segments=canonical,
+        strict_json_ok=strict_ok,
+        raw_text="",
+        duration_s=total_duration_s,
+        elapsed_s=elapsed_out,
+        finish_reason=finish_out,
+        model=model_name,
+    )
+
+
+class LongAudioTranscriber:
+    """End-to-end hour-scale transcriber wrapping any dots.scribe backend."""
+
+    def __init__(
+        self,
+        transcribe_fn: Callable[..., TranscriptionResult],
+        config: LongAudioConfig | None = None,
+        *,
+        extractor: WeSpeakerResNet34Extractor | None = None,
+        plda: PLDATransform | None = None,
+    ) -> None:
+        self._transcribe_fn = transcribe_fn
+        self.config = config or LongAudioConfig()
+        self._extractor = extractor
+        self._plda = plda
+
+    def _ensure_clustering_models(
+        self,
+    ) -> tuple[WeSpeakerResNet34Extractor, PLDATransform]:
+        if self._extractor is None:
+            self._extractor = WeSpeakerResNet34Extractor(
+                self.config.embedding_model,
+                device=self.config.embedding_device,
+                hf_token=self.config.hf_token,
+                cache_dir=self.config.cache_dir,
+            )
+        if self._plda is None:
+            self._plda = PLDATransform.from_pretrained(
+                self.config.plda_model,
+                subfolder=self.config.plda_subfolder,
+                hf_token=self.config.hf_token,
+                cache_dir=self.config.cache_dir,
+            )
+        return self._extractor, self._plda
+
+    def transcribe(
+        self,
+        audio_path: str | Path,
+        **transcribe_kwargs: Any,
+    ) -> TranscriptionResult:
+        """Transcribe an arbitrary-length audio file with global speaker tracking."""
+        t0 = time.monotonic()
+        wav, sr, duration_s = load_audio_mono_16k(
+            audio_path, target_sr=TARGET_SAMPLE_RATE
+        )
+        chunks = plan_audio_chunks(
+            wav,
+            sr,
+            chunk_duration_s=self.config.chunk_duration_s,
+            chunk_overlap_s=self.config.chunk_overlap_s,
+            boundary_search_s=self.config.boundary_search_s,
+            min_tail_chunk_s=self.config.min_tail_chunk_s,
+        )
+
+        # Short recordings bypass chunking and clustering completely
+        if len(chunks) <= 1:
+            return self._transcribe_fn(Path(audio_path), **transcribe_kwargs)
+
+        with tempfile.TemporaryDirectory(prefix="dots_scribe_chunks_") as tmp_dir:
+            chunk_paths: list[Path] = []
+            for chunk in chunks:
+                i0 = max(0, int(round(chunk.start_s * sr)))
+                i1 = min(len(wav), int(round(chunk.end_s * sr)))
+                c_path = Path(tmp_dir) / f"chunk_{chunk.index:04d}.wav"
+                sf.write(str(c_path), wav[i0:i1], sr, format="WAV", subtype="PCM_16")
+                chunk_paths.append(c_path)
+
+            if self.config.max_workers > 1:
+                with ThreadPoolExecutor(max_workers=self.config.max_workers) as pool:
+                    chunk_results = list(
+                        pool.map(
+                            lambda p: self._transcribe_fn(p, **transcribe_kwargs),
+                            chunk_paths,
+                        )
+                    )
+            else:
+                chunk_results = [
+                    self._transcribe_fn(p, **transcribe_kwargs) for p in chunk_paths
+                ]
+
+        extractor, plda = self._ensure_clustering_models()
+        result = stitch_chunk_results(
+            wav,
+            sr,
+            chunks,
+            chunk_results,
+            config=self.config,
+            extractor=extractor,
+            plda=plda,
+        )
+        result.elapsed_s = round(time.monotonic() - t0, 3)
+        result.duration_s = round(duration_s, 3)
+        return result

@@ -5,6 +5,7 @@
 - [安装方案](#安装方案)
 - [Docker 部署](#docker-部署)
 - [转写示例](#转写示例)
+- [小时级长音频处理](#小时级长音频处理)
 - [输出格式参考](#输出格式参考)
 - [`dots.scribe` 命令行](#dotsscribe-命令行)
 - [`dots.scribe-serve` 启动器](#dotsscribe-serve-启动器)
@@ -22,6 +23,7 @@
 |---|---|---|
 | vLLM 服务 | 见 [README → 快速开始](../README_zh.md#快速开始) | 需要 |
 | 客户端 / CLI | `pip install -e ".[audio]"` | 不需要 |
+| 小时级长音频 | `pip install -e ".[long-audio]"` | 可选（CPU / GPU 均可） |
 | Transformers | `pip install -e ".[hf]" -c constraints/recommended.txt` | 推荐 |
 | 开发 | `pip install -e ".[dev]"` | 不需要 |
 
@@ -82,6 +84,55 @@ print(runtime.transcribe("sample.wav").to_json(compact=True))
 ```
 
 完整可运行示例见 [scripts/example_client.py](../scripts/example_client.py)。
+
+## 小时级长音频处理
+
+单次推理在 40K–64K 上下文内支持最长约 30 分钟音频。针对数小时级别的长录音（会议、播客、电话会、访谈等），可开启内置的 `--long-audio` 流水线（或 Python 侧调用 `transcribe_long()`）：
+
+1. **停顿感知分块**：时长不超过 `chunk_duration_s + min_tail_chunk_s`（默认 `600 s + 60 s`）的音频直接走单通推理，零额外开销；更长音频在目标切分点附近 `±15 s` 范围内搜索低能量停顿，按约 10 分钟一块切分，尽量避免截断词语。
+2. **分块端到端转写与日志**：每块仍由 `dots.scribe` 完成端到端转写、重叠语音保留与局部说话人区分（连接 vLLM 服务时可通过 `--chunk-workers` 并发请求多块）。
+3. **非重叠纯净声纹提取**：自动剔除块内多人叠讲时段，使用纯 PyTorch 实现的 **WeSpeaker ResNet34-LM**（`pyannote/wespeaker-voxceleb-resnet34-LM`，256 维）按 5 秒子窗（步长 `2.5 s`）提取说话人声纹向量，无需安装 `pyannote.audio` 或 `torchaudio`。
+4. **两阶段 AHC + PLDA-VBx 全局聚类**：声纹经 `pyannote/speaker-diarization-community-1` 预训练 PLDA 投影后，先通过质心法欧氏距离 AHC（`ahc_threshold=0.65`）获得初始簇，再用 VBx 变分贝叶斯聚类（`vbx_fa=0.22, vbx_fb=0.8, vbx_max_iters=20`）自动收敛出全局说话人数与全局说话人身份（按首次发声顺序统一编号为 `speaker_0, speaker_1, ...`）。
+
+> **预训练聚类权重说明**：`pyannote/wespeaker-voxceleb-resnet34-LM` 为开放下载（CC-BY-4.0）；`pyannote/speaker-diarization-community-1` 的 PLDA 参数（`plda/xvec_transform.npz` 与 `plda/plda.npz`）为 Hugging Face 授权协议模型（CC-BY-4.0），需在 HF 页面同意条款后设置 `HF_TOKEN`，或通过 `--plda-model /path/to/plda` 指向本地目录离线加载。
+
+```bash
+# 安装可选长音频聚类依赖（纯 PyTorch + SciPy + huggingface-hub）
+pip install -e ".[long-audio]"
+
+# 连接 vLLM 服务转写 2 小时会议录音（4 并发分块推理）
+export HF_TOKEN=hf_...
+dots.scribe --server http://127.0.0.1:8000 \
+  --audio two_hour_meeting.wav \
+  --long-audio \
+  --chunk-workers 4 \
+  --format text -o transcript.txt
+```
+
+```python
+from dots_scribe import DotsScribeClient, LongAudioConfig
+
+client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
+cfg = LongAudioConfig(
+    chunk_duration_s=600.0,
+    max_workers=4,
+    ahc_threshold=0.65,
+    vbx_fa=0.22,
+    vbx_fb=0.8,
+)
+result = client.transcribe_long("two_hour_meeting.wav", long_audio_config=cfg)
+print(result.speaker_count, len(result.segments))
+```
+
+默认参数在 **100 场开源完整录音（共 71.2 小时）** 上完成中英双语调优与复核，覆盖真实 `dots.scribe` ~10 分钟分块整会拼接（`AMI`、`AliMeeting`、`AISHELL-4`，12.5–47.8 分钟）以及小时级多人电话会（`Earnings21`，18.3–95.6 分钟，2–20 人）：
+
+| 评测集（整场拼接评测） | 未拼接直接串联（`DER@0.25s↓`） | 社区默认参数（`0.60 / 0.07 / 0.80`） | **调优后默认参数（`0.65 / 0.22 / 0.80`）** | 理想拼接上限（Oracle） |
+|---|---:|---:|---:|---:|
+| **AMI Test**（EN，16 场，12.5–47.8 分钟） | 55.06% | 9.07%（cpWER 12.35%） | **9.07%**（cpWER 12.31%，tcp@5s 12.93%，MAE 0.31） | 8.98%（cpWER 12.13%） |
+| **AliMeeting Test**（ZH，20 场，29.4–34.8 分钟） | 63.05% | 19.36%（cpCER 40.56%） | **5.47%**（cpCER 16.67%，tcp@5s 16.91%，MAE 0.05） | 4.57%（cpCER 15.07%） |
+| **AISHELL-4 Test**（ZH，20 场，36.3–39.6 分钟） | 46.80% | 25.95%（cpCER 49.73%） | **5.73%**（cpCER 15.52%，tcp@5s 16.04%，MAE 0.40） | 4.34%（cpCER 13.37%） |
+| **Earnings21 全量**（EN，44 场，18.3–95.6 分钟，2–20 人） | 55.23% | 8.30%（MAE 3.11） | **2.32%**（人数准确率 63.6%，MAE 0.41） | 0.00% |
+| **Earnings21 ≥ 60 分钟**（EN，16 场，60.0–95.6 分钟） | — | 8.91%（MAE 5.31） | **1.92%**（人数准确率 62.5%，MAE 0.50） | 0.00% |
 
 ## 输出格式参考
 
@@ -147,6 +198,12 @@ WEBVTT
 | `--timeout` | `600.0` | HTTP 超时（秒） |
 | `--repeat` | `1` | 重复 N 次贪心解码并比对哈希 |
 | `--system-prompt[-file]` / `--user-prompt[-file]` | 内置 | 覆盖提示词 |
+| `--long-audio` | 关闭 | 开启小时级停顿分块与 AHC + PLDA-VBx 全局说话人拼接 |
+| `--chunk-duration-s` / `--chunk-overlap-s` | `600.0` / `0.0` | 目标分块时长与可选边界重叠（`--long-audio`） |
+| `--chunk-workers` | `1` | `--backend vllm --long-audio` 的分块并发请求数 |
+| `--ahc-threshold` / `--vbx-fa` / `--vbx-fb` / `--vbx-max-iters` | `0.65` / `0.22` / `0.8` / `20` | 两阶段 AHC + PLDA-VBx 聚类参数 |
+| `--num-speakers` / `--min-speakers` / `--max-speakers` | 自动 | 可选全局说话人数约束（`--long-audio`） |
+| `--embedding-model` / `--plda-model` / `--embedding-device` | HF 默认 / `auto` | WeSpeaker ResNet34-LM 与 PLDA 路径或 HF 仓库 ID |
 
 退出码：`0` 成功 · `2` 输出不符合严格 JSON 契约 · `3` `--repeat` 输出不一致。
 
@@ -218,8 +275,9 @@ vllm serve ./dots.scribe-bf16 \
 
 | 对象 | 主要成员 |
 |---|---|
-| `DotsScribeClient(base_url, model, *, api_key, system_prompt, user_prompt, timeout_s, allow_insecure_http)` | `transcribe()`、`transcribe_batch(paths, max_workers=...)`、`verify_determinism()` |
-| `DotsScribeHF(model_name_or_path, *, device_map, dtype, attn_implementation, trust_remote_code, ...)` | `transcribe()` |
+| `DotsScribeClient(base_url, model, *, api_key, system_prompt, user_prompt, timeout_s, allow_insecure_http)` | `transcribe()`、`transcribe_batch(paths, max_workers=...)`、`transcribe_long(path, long_audio_config=...)`、`verify_determinism()` |
+| `DotsScribeHF(model_name_or_path, *, device_map, dtype, attn_implementation, trust_remote_code, ...)` | `transcribe()`、`transcribe_long(path, long_audio_config=...)` |
+| `LongAudioConfig`、`LongAudioTranscriber`、`stitch_chunk_results`、`plan_audio_chunks` | 小时级分块规划、自定义后端封装与离线跨块拼接 |
 | `TranscriptionResult` | `speaker_count`、`segments`、`strict_json_ok` 等；`to_json()`、`to_rttm()`、`to_srt()`、`to_vtt()`、`to_text()` |
 
 ## 评测
@@ -250,12 +308,12 @@ pytest -v
 
 **`--repeat` 退出码 3** — 多次贪心输出不一致，请确认服务使用启动器默认参数。
 
-**单条音频最长多长** — 单次请求数分钟以内效果最佳（`--max-model-len 40960`）；更长录音建议切成重叠窗口，再做跨窗口说话人关联。
+**单条音频最长多长** — 单次请求最长支持约 30 分钟（`--max-model-len 40960`）；更长或数小时录音可直接传入 `--long-audio`（或调用 `transcribe_long()`），按停顿分块并通过 WeSpeaker ResNet34-LM + AHC/PLDA-VBx 自动对齐全局说话人。
 
 **`--backend hf` 报错 "requires optional HF dependencies"** — 请安装 Transformers 方案：`pip install -e ".[hf]" -c constraints/recommended.txt`。
 
 ## 局限性
 
-- **单次音频时长**：单次请求数分钟以内效果最佳；数小时的长录音建议切分为重叠窗口。
+- **单通与小时级长音频**：单通推理面向约 30 分钟以内录音；数小时长音频通过 `--long-audio` 分块与跨块声纹聚类实现，对全片发言总时长极短（<1 秒）或强混响远场说话人，跨块处仍偶有误拆或误并可能。
 - **极端声学场景**：强背景噪声、严重削波，或多位音色相近的说话人同时抢话时，仍可能出现说话人混淆或极短插话漏检。
 - **隐私与授权**：转写包含个人信息的录音前，请确保已获得合法授权及相关人员同意。
