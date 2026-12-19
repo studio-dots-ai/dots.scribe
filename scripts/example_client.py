@@ -14,13 +14,21 @@ def main() -> int:
     parser.add_argument("--server", default="http://127.0.0.1:8000", help="Base URL of vLLM server.")
     parser.add_argument("--model", default="dots-scribe", help="Served model name.")
     parser.add_argument("--audio", type=Path, required=True, help="Path to an audio file.")
+    parser.add_argument(
+        "--long-audio",
+        action="store_true",
+        help="Enable hour-scale chunking with AHC + PLDA-VBx global speaker stitching.",
+    )
     parser.add_argument("--save-json", type=Path, default=None, help="Optional JSON output path.")
     parser.add_argument("--save-srt", type=Path, default=None, help="Optional SRT output path.")
     parser.add_argument("--save-rttm", type=Path, default=None, help="Optional RTTM output path.")
     args = parser.parse_args()
 
     client = DotsScribeClient(base_url=args.server, model=args.model)
-    result = client.transcribe(args.audio, temperature=0.0)
+    if args.long_audio:
+        result = client.transcribe_long(args.audio, temperature=0.0)
+    else:
+        result = client.transcribe(args.audio, temperature=0.0)
 
     print(
         f"Speakers: {result.speaker_count} | Segments: {len(result.segments)} | "

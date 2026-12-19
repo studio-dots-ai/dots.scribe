@@ -9,11 +9,14 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dots_scribe.audio import encode_audio_to_wav_data_uri
 from dots_scribe.prompts import load_prompts
 from dots_scribe.schema import TranscriptionResult, parse_scribe_json
+
+if TYPE_CHECKING:
+    from dots_scribe.long_audio import LongAudioConfig
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -84,6 +87,7 @@ class DotsScribeClient:
                     "allow_insecure_http=True explicitly."
                 )
         self.system_prompt, self.user_prompt = load_prompts(system_prompt, user_prompt)
+        self._long_audio_models: dict[tuple[Any, ...], tuple[Any, Any]] = {}
 
     @property
     def chat_completions_url(self) -> str:
@@ -169,6 +173,56 @@ class DotsScribeClient:
             return [self.transcribe(p, **kwargs) for p in audio_paths]
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             return list(pool.map(lambda p: self.transcribe(p, **kwargs), audio_paths))
+
+    def transcribe_long(
+        self,
+        audio_path: str | Path,
+        *,
+        long_audio_config: LongAudioConfig | None = None,
+        temperature: float = 0.0,
+        top_p: float = 1.0,
+        max_tokens: int | None = None,
+        normalize_16k_mono: bool = True,
+    ) -> TranscriptionResult:
+        """Transcribe a long (30 min to multi-hour) audio file with global VBx speaker tracking.
+
+        Recordings within ``chunk_duration_s`` bypass chunking and run as a single
+        standard pass. Longer recordings are split on low-energy pauses, transcribed
+        per chunk, and globally aligned with WeSpeaker ResNet34-LM + AHC + PLDA-VBx.
+        """
+        from dots_scribe.long_audio import LongAudioConfig, LongAudioTranscriber
+
+        cfg = long_audio_config or LongAudioConfig()
+        cache_key = (
+            cfg.embedding_model,
+            cfg.plda_model,
+            cfg.plda_subfolder,
+            cfg.embedding_device,
+            cfg.hf_token,
+            cfg.cache_dir,
+        )
+        cached = self._long_audio_models.get(cache_key)
+        extractor, plda = cached if cached is not None else (None, None)
+
+        transcriber = LongAudioTranscriber(
+            self.transcribe,
+            config=cfg,
+            extractor=extractor,
+            plda=plda,
+        )
+        result = transcriber.transcribe(
+            audio_path,
+            temperature=temperature,
+            top_p=top_p,
+            max_tokens=max_tokens,
+            normalize_16k_mono=normalize_16k_mono,
+        )
+        if transcriber._extractor is not None and transcriber._plda is not None:
+            self._long_audio_models[cache_key] = (
+                transcriber._extractor,
+                transcriber._plda,
+            )
+        return result
 
     def verify_determinism(
         self,
