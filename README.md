@@ -20,6 +20,10 @@
 
 > **🎯 Overlap-First Usability — CHiME-8 NOTSOFAR-1 Highlight:** On the blind single-channel **CHiME-8 NOTSOFAR-1** cocktail-party meeting benchmark (160 sessions), **dots.scribe** captures **91.90%** of sustained overlapping speech (≥600 ms overlap with ≥50% coverage, our `SOR@0.6s` metric) alongside **5.43% `DER@0.25s`** and **23.25% `tcp@5s`** — end-to-end with no sliding windows or external diarizers.
 
+## Latest Update
+
+**2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
+
 ## Overview
 
 **dots.scribe** puts **overlapping speech detection** first. Built on the Qwen3-Omni MoE Thinker architecture for real-world cocktail-party conversations, it explicitly detects and transcribes concurrent speakers instead of dropping interruptions (**91.90%** sustained overlap recall on blind **CHiME-8 NOTSOFAR-1**, **84.57%** across 6 bilingual meeting splits — **+21–67 pts** over competing end-to-end models), returning **who spoke, when, and what** as a single schema-valid JSON object.
@@ -57,7 +61,7 @@ These benchmark results describe the original evaluation. Speaker counts and tim
 ## Quick Start
 
 > [!IMPORTANT]
-> **10 minutes by default. FP8 tested with 20 minutes in one request.** vLLM 0.32.0 defaults to 600 seconds and 25 MiB per clip. For a 20-minute recording, use the [FP8 example](docs/USAGE.md#fp8-20-minute-example). For longer recordings, see [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) for experimental chunking and speaker alignment.
+> **Up to 20 minutes per request by default.** `dots.scribe-serve` sets limits of 1,200 seconds and 50 MiB per clip for BF16 and FP8. We tested [20 minutes in one FP8 request](docs/USAGE.md#fp8-20-minute-example). For longer recordings, try experimental [`--long-audio` stitching](docs/USAGE.md#hour-scale-long-audio) and see [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1).
 >
 > BF16 and FP8 support **64K (65,536) tokens** shared by the prompt, audio, time markers and transcript. With 22,000 tokens reserved for output, the [context budget](docs/USAGE.md#audio-length) alone allows roughly 48 minutes at 64K. The launcher defaults to 40,960 tokens.
 
@@ -100,14 +104,6 @@ hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 
-For a **20-minute FP8 recording**, use this command in place of the default launch command above.
-
-```bash
-VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
-VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
-dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
-```
-
 **BF16**
 
 ```bash
@@ -121,6 +117,8 @@ dots.scribe-serve --model-name-or-path ./dots.scribe-bf16
 
 In a second terminal, activate the same environment and replace `sample.wav` with your audio file. The client uses the training prompts and greedy decoding by default.
 
+Only send audio to a server authorized to process it.
+
 ```bash
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav                          # strict JSON
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --format srt -o out.srt  # subtitles
@@ -133,6 +131,11 @@ client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
 result = client.transcribe("sample.wav")
 print(result.to_text())  # also: to_json(), to_rttm(), to_srt(), to_vtt()
 ```
+
+Jing Peng ([@PigeonDan1](https://github.com/PigeonDan1)), a co-first author of dots.scribe, developed the optional [long-audio speaker stitching recipe](docs/USAGE.md#hour-scale-long-audio) in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2).
+
+> [!NOTE]
+> Long-audio stitching is an experimental feature. Cross-chunk speaker alignment may introduce occasional speaker-count discrepancies, particularly for brief or overlapping utterances. For recordings within the supported context window, single-pass inference is recommended.
 
 No GPU server? Run locally with Hugging Face Transformers (`python -m pip install ".[hf]" -c constraints/recommended.txt`):
 
@@ -189,4 +192,4 @@ The four runtime conditions for exact training/serving parity are listed in [doc
 
 ## License
 
-Source code is released under the [Apache License 2.0](LICENSE); model weights are distributed separately under the terms on their model cards. dots.scribe builds on the [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni) architecture, Hugging Face [Transformers](https://github.com/huggingface/transformers), and [vLLM](https://github.com/vllm-project/vllm), and is an independent project not affiliated with or endorsed by the Qwen team or the vLLM project. Please obtain proper consent before transcribing recordings that contain personal data.
+Source code is released under the [Apache License 2.0](LICENSE); model weights are distributed separately under the terms on their model cards. Third-party attributions for optional long-audio clustering components are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). dots.scribe builds on the [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni) architecture, Hugging Face [Transformers](https://github.com/huggingface/transformers), and [vLLM](https://github.com/vllm-project/vllm), and is an independent project not affiliated with or endorsed by the Qwen team or the vLLM project. Please obtain proper consent before transcribing recordings that contain personal data.

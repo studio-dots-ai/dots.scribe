@@ -5,12 +5,15 @@ from __future__ import annotations
 import importlib.util
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dots_scribe.audio import load_audio_mono_16k
 from dots_scribe.prompts import load_prompts
 from dots_scribe.schema import TranscriptionResult, parse_scribe_json
 from dots_scribe.time_markers import insert_time_markers_into_ids
+
+if TYPE_CHECKING:
+    from dots_scribe.long_audio import LongAudioConfig
 
 
 class DotsScribeHF:
@@ -97,6 +100,7 @@ class DotsScribeHF:
         self.processor = AutoProcessor.from_pretrained(
             self.model_name_or_path, trust_remote_code=self.trust_remote_code
         )
+        self._long_audio_models: dict[tuple[Any, ...], tuple[Any, Any]] = {}
 
     def _build_inputs(self, audio_path: str | Path) -> tuple[dict[str, Any], float]:
         torch = self._torch
@@ -211,6 +215,50 @@ class DotsScribeHF:
             finish_reason=finish_reason,
             model=self.model_name_or_path,
         )
+
+    def transcribe_long(
+        self,
+        audio_path: str | Path,
+        *,
+        long_audio_config: LongAudioConfig | None = None,
+        temperature: float = 0.0,
+        top_p: float = 1.0,
+        max_tokens: int | None = None,
+    ) -> TranscriptionResult:
+        """Transcribe a long (30 min to multi-hour) audio file locally with VBx speaker tracking."""
+        from dots_scribe.long_audio import LongAudioConfig, LongAudioTranscriber
+
+        cfg = long_audio_config or LongAudioConfig()
+        # Local HF generation is not thread-safe across concurrent chunk calls.
+        if cfg.max_workers > 1:
+            cfg = cfg.model_copy(update={"max_workers": 1})
+
+        cache_key = cfg.model_cache_key()
+        cached = self._long_audio_models.get(cache_key) if cache_key is not None else None
+        extractor, plda = cached if cached is not None else (None, None)
+
+        transcriber = LongAudioTranscriber(
+            self.transcribe,
+            config=cfg,
+            extractor=extractor,
+            plda=plda,
+        )
+        result = transcriber.transcribe(
+            audio_path,
+            temperature=temperature,
+            top_p=top_p,
+            max_tokens=max_tokens,
+        )
+        if (
+            cache_key is not None
+            and transcriber._extractor is not None
+            and transcriber._plda is not None
+        ):
+            self._long_audio_models[cache_key] = (
+                transcriber._extractor,
+                transcriber._plda,
+            )
+        return result
 
 
 def _resolve_dtype(torch_mod: Any, dtype: str) -> Any:

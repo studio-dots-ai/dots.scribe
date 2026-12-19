@@ -7,7 +7,9 @@ import os
 import sys
 from pathlib import Path
 
+from dots_scribe.audio import DEFAULT_AUDIO_DURATION_S
 from dots_scribe.client import DotsScribeClient
+from dots_scribe.long_audio import IncompleteChunkError
 from dots_scribe.schema import TranscriptionResult
 
 
@@ -136,10 +138,131 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional path to a custom user prompt text file.",
     )
+
+    long_group = parser.add_argument_group(
+        "long-audio options (hour-scale chunking + AHC/PLDA-VBx speaker stitching)"
+    )
+    long_group.add_argument(
+        "--long-audio",
+        action="store_true",
+        help=(
+            "Experimental cross-chunk speaker stitching. Brief or overlapping "
+            "turns may affect speaker counts. Prefer a single pass when possible."
+        ),
+    )
+    long_group.add_argument(
+        "--chunk-duration-s",
+        type=float,
+        default=None,
+        help=f"Target chunk duration in seconds for --long-audio (default: {DEFAULT_AUDIO_DURATION_S}).",
+    )
+    long_group.add_argument(
+        "--chunk-overlap-s",
+        type=float,
+        default=None,
+        help="Optional boundary overlap in seconds for --long-audio (default: 0.0).",
+    )
+    long_group.add_argument(
+        "--chunk-workers",
+        type=int,
+        default=1,
+        help="Concurrent chunk requests for --long-audio with --backend vllm (default: 1).",
+    )
+    long_group.add_argument(
+        "--ahc-threshold",
+        type=float,
+        default=None,
+        help="Stage-1 AHC centroid-linkage Euclidean distance threshold (default: 0.65).",
+    )
+    long_group.add_argument(
+        "--vbx-fa",
+        type=float,
+        default=None,
+        help="Stage-2 VBx acoustic scaling parameter Fa (default: 0.22).",
+    )
+    long_group.add_argument(
+        "--vbx-fb",
+        type=float,
+        default=None,
+        help="Stage-2 VBx speaker regularization parameter Fb (default: 0.8).",
+    )
+    long_group.add_argument(
+        "--vbx-max-iters",
+        type=int,
+        default=None,
+        help="Maximum VBx iterations (default: 20).",
+    )
+    long_group.add_argument(
+        "--num-speakers",
+        type=int,
+        default=None,
+        help="Optional exact global speaker count constraint for --long-audio.",
+    )
+    long_group.add_argument(
+        "--min-speakers",
+        type=int,
+        default=None,
+        help="Optional minimum global speaker count for --long-audio.",
+    )
+    long_group.add_argument(
+        "--max-speakers",
+        type=int,
+        default=None,
+        help="Optional maximum global speaker count for --long-audio.",
+    )
+    long_group.add_argument(
+        "--embedding-model",
+        default=None,
+        help="WeSpeaker ResNet34-LM HF repo ID or local checkpoint path.",
+    )
+    long_group.add_argument(
+        "--plda-model",
+        default=None,
+        help="PLDA HF repo ID or local directory containing xvec_transform.npz and plda.npz.",
+    )
+    long_group.add_argument(
+        "--embedding-device",
+        default="auto",
+        help="Device for WeSpeaker ResNet34-LM ('auto', 'cuda', or 'cpu').",
+    )
     return parser
 
 
+def _build_long_audio_config(args: argparse.Namespace):
+    from dots_scribe.long_audio import LongAudioConfig
+
+    overrides: dict[str, object] = {
+        "max_workers": args.chunk_workers,
+        "embedding_device": args.embedding_device,
+    }
+    optional_map = {
+        "chunk_duration_s": args.chunk_duration_s,
+        "chunk_overlap_s": args.chunk_overlap_s,
+        "ahc_threshold": args.ahc_threshold,
+        "vbx_fa": args.vbx_fa,
+        "vbx_fb": args.vbx_fb,
+        "vbx_max_iters": args.vbx_max_iters,
+        "num_speakers": args.num_speakers,
+        "min_speakers": args.min_speakers,
+        "max_speakers": args.max_speakers,
+        "embedding_model": args.embedding_model,
+        "plda_model": args.plda_model,
+    }
+    for key, val in optional_map.items():
+        if val is not None:
+            overrides[key] = val
+    return LongAudioConfig(**overrides)
+
+
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _run(argv)
+    except IncompleteChunkError as exc:
+        print(f"Transcription incomplete. {exc}", file=sys.stderr)
+        return 2
+
+
+def _run(argv: list[str] | None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
@@ -147,7 +270,11 @@ def main(argv: list[str] | None = None) -> int:
     usr_prompt = args.user_prompt_file if args.user_prompt_file is not None else args.user_prompt
     deterministic = True
 
+    if args.long_audio and args.repeat > 1:
+        parser.error("--repeat > 1 is only supported for single-pass mode (without --long-audio).")
+
     api_key = args.api_key if args.api_key is not None else os.environ.get("DOTS_SCRIBE_API_KEY")
+    long_cfg = _build_long_audio_config(args) if args.long_audio else None
 
     if args.backend == "vllm":
         client = DotsScribeClient(
@@ -169,6 +296,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"[determinism] ok={deterministic} hashes={hashes}",
                 file=sys.stderr,
             )
+        elif args.long_audio:
+            result = client.transcribe_long(
+                args.audio,
+                long_audio_config=long_cfg,
+                temperature=args.temperature,
+                top_p=args.top_p,
+                max_tokens=args.max_tokens,
+            )
         else:
             result = client.transcribe(
                 args.audio,
@@ -189,12 +324,21 @@ def main(argv: list[str] | None = None) -> int:
             user_prompt=usr_prompt,
             trust_remote_code=args.trust_remote_code,
         )
-        result = runtime.transcribe(
-            args.audio,
-            temperature=args.temperature,
-            top_p=args.top_p,
-            max_tokens=args.max_tokens,
-        )
+        if args.long_audio:
+            result = runtime.transcribe_long(
+                args.audio,
+                long_audio_config=long_cfg,
+                temperature=args.temperature,
+                top_p=args.top_p,
+                max_tokens=args.max_tokens,
+            )
+        else:
+            result = runtime.transcribe(
+                args.audio,
+                temperature=args.temperature,
+                top_p=args.top_p,
+                max_tokens=args.max_tokens,
+            )
 
     rendered = _format_output(result, args.format, file_id=args.audio.stem)
     if args.output:

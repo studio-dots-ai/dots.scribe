@@ -10,6 +10,7 @@ import numpy as np
 import soundfile as sf
 
 TARGET_SAMPLE_RATE = 16000
+DEFAULT_AUDIO_DURATION_S = 1200
 
 
 def load_audio_mono_16k(

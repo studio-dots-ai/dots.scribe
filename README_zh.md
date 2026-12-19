@@ -20,6 +20,10 @@
 
 > **🎯 重叠语音检出优先 — CHiME-8 NOTSOFAR-1 盲测亮点：** 在公认的鸡尾酒会单通道会议盲测集 **CHiME-8 NOTSOFAR-1**（160 场）上，**dots.scribe** 无需滑动窗口或外部聚类模块，端到端实现 **91.90% 持续重叠语音召回率**（≥600 ms 重叠段 ≥50% 覆盖召回，即我们定义的 `SOR@0.6s`）、**5.43% `DER@0.25s`** 与 **23.25% `tcp@5s`**。
 
+## 最新动态
+
+**2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
+
 ## 简介
 
 **dots.scribe** 将**重叠语音检出**放在首位。模型基于 Qwen3-Omni MoE Thinker 架构，面向真实鸡尾酒会级多人对话的工程可用性打造——在插话与多人叠讲时显式输出独立且时间重叠的说话人片段，而非漏检或吞并（**CHiME-8 NOTSOFAR-1** 盲测持续重叠召回率 **91.90%**，6 个双语会议集均值 **84.57%**，领先对比端到端模型 **+21–67 个百分点**），一次推理完整还原**谁在说、何时说、说了什么**，输出严格 Schema 校验的 JSON。
@@ -57,7 +61,7 @@
 ## 快速开始
 
 > [!IMPORTANT]
-> **默认单次 10 分钟，FP8 已实测单次转写 20 分钟。** vLLM 0.32.0 默认限制每段音频最长 600 秒、最大 25 MiB。处理 20 分钟录音时，请按 [FP8 示例](docs/USAGE_zh.md#fp8-单次转写-20-分钟)启动服务。更长录音可参考 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) 中的实验性分块与跨块说话人对齐方案。
+> **默认单次最多 20 分钟。** `dots.scribe-serve` 为 BF16 和 FP8 设置每段 1,200 秒、50 MiB 的上限。[FP8 已实测单次转写 20 分钟](docs/USAGE_zh.md#fp8-单次转写-20-分钟)。更长录音可使用实验性的 [`--long-audio`](docs/USAGE_zh.md#小时级长音频处理) 分块并对齐说话人，详见 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1)。
 >
 > BF16 和 FP8 的 **64K（65,536 个 token）上下文**由提示词、音频、时间标记和转写结果共用。按 64K 预留 22,000 个输出 token，[仅从上下文估算](docs/USAGE_zh.md#音频时长)约可容纳 48 分钟音频。启动器默认使用 40,960 个 token。
 
@@ -100,14 +104,6 @@ hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 
-如需用 **FP8 单次转写 20 分钟**，请用以下命令替换上面的默认启动命令。
-
-```bash
-VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
-VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
-dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
-```
-
 **BF16**
 
 ```bash
@@ -121,6 +117,8 @@ dots.scribe-serve --model-name-or-path ./dots.scribe-bf16
 
 在第二个终端激活同一环境，将 `sample.wav` 替换为你的音频文件。客户端默认使用训练原版提示词和贪心解码。
 
+仅向获准处理该录音的服务发送音频。
+
 ```bash
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav                          # 严格 JSON
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --format srt -o out.srt  # 字幕
@@ -133,6 +131,11 @@ client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
 result = client.transcribe("sample.wav")
 print(result.to_text())  # 另有 to_json()、to_rttm()、to_srt()、to_vtt()
 ```
+
+dots.scribe 共同第一作者 Jing Peng（[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了可选的[长音频跨块说话人拼接方案](docs/USAGE_zh.md#小时级长音频处理)（recipe）。
+
+> [!NOTE]
+> 长音频拼接是一项实验性功能。跨块说话人对齐偶尔可能引入人数偏差，尤其是在短发言或重叠发言场景下。对于上下文窗口能够覆盖的录音，建议优先使用单次推理。
 
 不想起 GPU 服务？可用 Hugging Face Transformers 本地推理（`python -m pip install ".[hf]" -c constraints/recommended.txt`）：
 
@@ -189,4 +192,4 @@ dots.scribe 在训练中使用 **TM2S**（2 秒交错时间锚点）：在 `<|au
 
 ## 开源协议
 
-源代码基于 [Apache License 2.0](LICENSE) 开源；模型权重单独发布，遵循对应模型页公布的协议条款。dots.scribe 基于 [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni) 架构、Hugging Face [Transformers](https://github.com/huggingface/transformers) 与 [vLLM](https://github.com/vllm-project/vllm) 构建，为独立研发项目，与 Qwen 团队及 vLLM 项目无隶属或背书关系。转写包含个人信息的录音前，请确保已获得相关人员同意。
+源代码基于 [Apache License 2.0](LICENSE) 开源；模型权重单独发布，遵循对应模型页公布的协议条款。可选长音频聚类模块涉及的第三方开源声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。dots.scribe 基于 [Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni) 架构、Hugging Face [Transformers](https://github.com/huggingface/transformers) 与 [vLLM](https://github.com/vllm-project/vllm) 构建，为独立研发项目，与 Qwen 团队及 vLLM 项目无隶属或背书关系。转写包含个人信息的录音前，请确保已获得相关人员同意。

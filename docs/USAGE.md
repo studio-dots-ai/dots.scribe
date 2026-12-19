@@ -6,6 +6,7 @@
 - [Docker](#docker)
 - [Audio length](#audio-length)
 - [Transcription examples](#transcription-examples)
+- [Hour-scale long audio](#hour-scale-long-audio)
 - [Output reference](#output-reference)
 - [`dots.scribe` CLI](#dotsscribe-cli)
 - [`dots.scribe-serve` launcher](#dotsscribe-serve-launcher)
@@ -23,6 +24,7 @@
 |---|---|---|
 | vLLM serving | See [README → Quick Start](../README.md#quick-start) | Required |
 | Client / CLI | `pip install -e ".[audio]"` | Not required |
+| Hour-scale long audio | `pip install -e ".[long-audio]"` | Optional (CPU or GPU) |
 | Transformers | `pip install -e ".[hf]" -c constraints/recommended.txt` | Recommended |
 | Development | `pip install -e ".[dev]"` | Not required |
 
@@ -60,7 +62,7 @@ The server listens on `0.0.0.0` inside the container, while `-p 127.0.0.1:8000:8
 
 ## Audio length
 
-**The default server accepts clips up to 10 minutes.** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) checks decoded duration (`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`) and file size (`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`) before inference. The client normally sends a 16 kHz mono PCM16 WAV, so the size check applies to the converted file. Changing `--max-model-len` alone leaves both checks in place.
+**Up to 20 minutes per request by default.** For BF16 and FP8, `dots.scribe-serve` sets `VLLM_MAX_AUDIO_DECODE_DURATION_S=1200` and `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50` unless you set them in the environment. The size limit applies to the converted file, normally a 16 kHz mono PCM16 WAV. Running [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) directly defaults to 600 seconds and 25 MiB. Changing `--max-model-len` alone leaves both checks in place.
 
 BF16 and FP8 support 65,536 tokens (64K) in total. The default prompt and two-second TM2S markers add to the roughly 13 audio tokens per second. Leave room for the generated JSON as well. The estimates below reserve the client's maximum automatic output budget of 22,000 tokens and account for **context length only**.
 
@@ -69,15 +71,13 @@ BF16 and FP8 support 65,536 tokens (64K) in total. The default prompt and two-se
 | 40,960 (launcher default) | 21 min | 18,900 + 22,000 |
 | 65,536 (model limit) | 48 min | 43,200 + 22,000 |
 
-These estimates ignore media limits and GPU memory. Frequent speaker changes and overlap can exhaust the output budget earlier. For long recordings, try 5-minute chunks with 30 seconds of overlap. Speaker IDs restart in each request. [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) describes experimental speaker alignment across chunks.
+These estimates ignore media limits and GPU memory. Frequent speaker changes and overlap can exhaust the output budget earlier. For truncated results, try [`--long-audio`](#hour-scale-long-audio) with `--chunk-duration-s 300 --chunk-overlap-s 30`. See [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) for the discussion of cross-chunk speaker alignment.
 
 ### FP8 20-minute example
 
-We tested a single 20-minute recording with FP8 on vLLM 0.32.0. To try it, start the server with both media limits raised. Keep the default `--max-model-len 40960`.
+We tested one 20-minute FP8 request on vLLM 0.32.0 with the launcher’s default media limits and `--max-model-len 40960`.
 
 ```bash
-VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
-VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 
@@ -108,6 +108,76 @@ print(runtime.transcribe("sample.wav").to_json(compact=True))
 ```
 
 A runnable example is in [scripts/example_client.py](../scripts/example_client.py).
+
+## Hour-scale long audio
+
+[@PigeonDan1](https://github.com/PigeonDan1), a co-first author of dots.scribe, developed the original AHC + PLDA-VBx speaker stitching recipe and reported the tuning results in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2). The dots.scribe maintainers subsequently revised overlap handling, chunk boundaries and credential handling, and added regression tests.
+
+> [!NOTE]
+> Long-audio stitching is an experimental feature. Cross-chunk speaker alignment may introduce occasional speaker-count discrepancies, particularly for brief or overlapping utterances. For recordings within the supported context window, single-pass inference is recommended.
+
+The experimental pipeline runs in four stages.
+
+1. **Pause-aligned chunking**. By default, recordings up to 1,200 seconds run in one pass. For longer recordings, the planner looks for a low-energy pause within 15 seconds of the target. Each request stays within 1,200 seconds including overlap and trailing audio. With stock vLLM limits, set `--chunk-duration-s 600`. For targets above 1,200 seconds, check the [server limits and context budget](#audio-length).
+2. **Per-chunk SA-ASR**: each chunk is transcribed and diarized by `dots.scribe` (concurrently across `--chunk-workers` when targeting a vLLM server).
+3. **Clean single-speaker x-vectors**: overlapping speech intervals within each chunk are excluded, and a pure-PyTorch **WeSpeaker ResNet34-LM** (`pyannote/wespeaker-voxceleb-resnet34-LM`, 256-dim) extracts embeddings over 5 s clean speech sub-windows (`2.5 s` stride) without requiring `pyannote.audio` or `torchaudio`.
+4. **Two-stage AHC + PLDA-VBx clustering**: embeddings are projected through pretrained PLDA parameters from `pyannote/speaker-diarization-community-1`, initialized with centroid-linkage Euclidean AHC (`ahc_threshold=0.65`), and refined via Variational Bayes clustering (`vbx_fa=0.22, vbx_fb=0.8, vbx_max_iters=20`) to converge automatically to global speaker identities (`speaker_0, speaker_1, ...` in chronological order).
+
+> **Pretrained clustering weights:** `pyannote/wespeaker-voxceleb-resnet34-LM` is ungated (CC-BY-4.0). `pyannote/speaker-diarization-community-1` PLDA files (`plda/xvec_transform.npz`, `plda/plda.npz`) are gated CC-BY-4.0 on Hugging Face — accept the model terms once and provide `HF_TOKEN` through your secret manager, or pass a local directory via `--plda-model /path/to/plda`.
+
+**Speaker identity and privacy**
+
+- Embeddings use only intervals labeled as solo speech. By default, speakers with less than 0.5 s of solo speech get no embedding. Unmatched local IDs stay separate and may inflate the count. An explicit one-speaker limit assigns a single ID. Unsatisfiable count constraints raise an error. Context-only IDs discarded at a boundary do not count toward the output limit.
+- Multi-chunk stitching emits a `UserWarning`. If simultaneous speakers in a chunk share a global ID, the warning flags the attribution for review. The cluster assignment is preserved. Overlap alone never splits a cluster.
+- Chunk overlap defaults to zero. With overlap enabled, turns spanning the same boundary can be paired one-to-one if their text matches and their time intervals have at least 80% intersection over union. Matching global IDs take priority. If either side lacks an embedding, the pair selects a copy to keep without linking speaker identities. Wording changes, different segmentation and simultaneous identical words can still cause omissions or duplicates.
+- Use authorized recordings. Chunks are written to a temporary directory and cleaned up on return or exception. The vLLM client sends audio to the configured server. Check its access and retention policies. Speaker embeddings stay local to the stitching process. Supply credentials through a secret manager and keep them out of command history and logs.
+- For offline clustering, specify both `--embedding-model /path/to/model.safetensors` and `--plda-model /path/to/plda`. Fully offline inference also requires a local ASR model and backend.
+
+```bash
+# Install optional clustering dependencies (pure PyTorch + SciPy + huggingface-hub)
+pip install -e ".[long-audio]"
+
+# Transcribe a 2-hour recording against a running vLLM server (4 concurrent chunks)
+dots.scribe --server http://127.0.0.1:8000 \
+  --audio two_hour_meeting.wav \
+  --long-audio \
+  --chunk-workers 4 \
+  --format text -o transcript.txt
+```
+
+```python
+from dots_scribe import DotsScribeClient, LongAudioConfig
+
+client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
+cfg = LongAudioConfig(
+    chunk_duration_s=1200.0,
+    max_workers=4,
+    ahc_threshold=0.65,
+    vbx_fa=0.22,
+    vbx_fb=0.8,
+)
+result = client.transcribe_long("two_hour_meeting.wav", long_audio_config=cfg)
+print(result.speaker_count, len(result.segments))
+```
+
+### Original stitching experiments
+
+[@PigeonDan1](https://github.com/PigeonDan1) tuned the original recipe on 100 sessions (71.2 hours), including splits labeled Test. These historical tuning results predate the changes to overlap handling. Independent held-out evaluation of the updated implementation is pending.
+
+**Full meetings** used approximately 10-minute dots.scribe chunk outputs for AMI, AliMeeting and AISHELL-4.
+
+| Benchmark (Full Session) | Unstitched Chunks (`DER@0.25s↓`) | Stock Community-1 (`0.60 / 0.07 / 0.80`) | **Original tuning (`0.65 / 0.22 / 0.80`)** | Oracle Stitching Bound |
+|---|---:|---:|---:|---:|
+| **AMI Test** *(EN, 16 meetings, 12.5–47.8 m)* | 55.06% | 9.07% *(cpWER 12.35%)* | **9.07%** *(cpWER 12.31%, tcp@5s 12.93%, MAE 0.31)* | 8.98% *(cpWER 12.13%)* |
+| **AliMeeting Test** *(ZH, 20 meetings, 29.4–34.8 m)* | 63.05% | 19.36% *(cpCER 40.56%)* | **5.47%** *(cpCER 16.67%, tcp@5s 16.91%, MAE 0.05)* | 4.57% *(cpCER 15.07%)* |
+| **AISHELL-4 Test** *(ZH, 20 meetings, 36.3–39.6 m)* | 46.80% | 25.95% *(cpCER 49.73%)* | **5.73%** *(cpCER 15.52%, tcp@5s 16.04%, MAE 0.40)* | 4.34% *(cpCER 13.37%)* |
+
+**Earnings21 measures stitching DER only.** End-to-end diarization error was not measured in this table. The 16 calls lasting at least 60 minutes are included in the 44 calls. The longest lasted 95.6 minutes.
+
+| Benchmark (Full Session) | Unstitched Chunks (`Stitching DER@0.25s↓`) | Stock Community-1 (`0.60 / 0.07 / 0.80`) | **Original tuning (`0.65 / 0.22 / 0.80`)** | Oracle Stitching Bound |
+|---|---:|---:|---:|---:|
+| **Earnings21 All** *(EN, 44 calls, 18.3–95.6 m, 2–20 spk)* | 55.23% | 8.30% *(MAE 3.11)* | **2.32%** *(SpkAcc 63.6%, MAE 0.41)* | 0.00% |
+| **Earnings21 ≥ 60 min** *(EN, 16 calls, 60.0–95.6 m)* | — | 8.91% *(MAE 5.31)* | **1.92%** *(SpkAcc 62.5%, MAE 0.50)* | 0.00% |
 
 ## Output reference
 
@@ -173,8 +243,14 @@ Default prompts live in [prompts/system_prompt.txt](../prompts/system_prompt.txt
 | `--timeout` | `600.0` | HTTP timeout in seconds |
 | `--repeat` | `1` | Run N greedy repeats and compare output hashes |
 | `--system-prompt[-file]` / `--user-prompt[-file]` | built-in | Override prompts |
+| `--long-audio` | off | Enable pause-aligned chunking and AHC + PLDA-VBx global speaker stitching |
+| `--chunk-duration-s` / `--chunk-overlap-s` | `1200.0` / `0.0` | Target chunk length and optional boundary overlap (`--long-audio`) |
+| `--chunk-workers` | `1` | Concurrent chunk requests for `--backend vllm --long-audio` |
+| `--ahc-threshold` / `--vbx-fa` / `--vbx-fb` / `--vbx-max-iters` | `0.65` / `0.22` / `0.8` / `20` | Two-stage AHC + PLDA-VBx hyperparameters |
+| `--num-speakers` / `--min-speakers` / `--max-speakers` | auto | Optional global speaker count constraints (`--long-audio`) |
+| `--embedding-model` / `--plda-model` / `--embedding-device` | HF defaults / `auto` | WeSpeaker ResNet34-LM and PLDA paths or HF repo IDs |
 
-Exit codes: `0` success · `2` output violated the strict JSON contract · `3` `--repeat` outputs differ.
+The CLI returns `0` on success, `2` for non-strict JSON or incomplete long-audio chunks, and `3` when `--repeat` outputs differ.
 
 ## `dots.scribe-serve` launcher
 
@@ -201,6 +277,8 @@ The launcher always sets `VLLM_PLUGINS=dots_scribe_tm2s` (appended to any existi
 Install `dots.scribe` into the same Python environment as vLLM (so the plugin entry point is registered), then:
 
 ```bash
+export VLLM_MAX_AUDIO_DECODE_DURATION_S="${VLLM_MAX_AUDIO_DECODE_DURATION_S:-1200}"
+export VLLM_MAX_AUDIO_CLIP_FILESIZE_MB="${VLLM_MAX_AUDIO_CLIP_FILESIZE_MB:-50}"
 export VLLM_PLUGINS="dots_scribe_tm2s"
 export DOTS_AUDIO_TIME_MARKER_INTERVAL_S="2.0"
 export DOTS_AUDIO_TIME_MARKER_FORMAT="seconds"
@@ -226,6 +304,8 @@ vllm serve ./dots.scribe-bf16 \
 
 | Variable | Value | Purpose |
 |---|---|---|
+| `VLLM_MAX_AUDIO_DECODE_DURATION_S` | `1200` | Maximum decoded seconds per clip |
+| `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB` | `50` | Maximum file size per clip (MiB) |
 | `VLLM_PLUGINS` | `dots_scribe_tm2s` | Load the dots.scribe vLLM plugin |
 | `DOTS_AUDIO_TIME_MARKER_INTERVAL_S` | `2.0` | TM2S anchor interval; unset = stock vLLM behavior |
 | `DOTS_AUDIO_TIME_MARKER_FORMAT` | `seconds` | Anchor text format |
@@ -244,8 +324,9 @@ Audio encoder features are scattered **only** onto `<|audio_pad|>` positions, wh
 
 | Object | Key members |
 |---|---|
-| `DotsScribeClient(base_url, model, *, api_key, system_prompt, user_prompt, timeout_s, allow_insecure_http)` | `transcribe()`, `transcribe_batch(paths, max_workers=...)`, `verify_determinism()` |
-| `DotsScribeHF(model_name_or_path, *, device_map, dtype, attn_implementation, trust_remote_code, ...)` | `transcribe()` |
+| `DotsScribeClient(base_url, model, *, api_key, system_prompt, user_prompt, timeout_s, allow_insecure_http)` | `transcribe()`, `transcribe_batch(paths, max_workers=...)`, `transcribe_long(path, long_audio_config=...)`, `verify_determinism()` |
+| `DotsScribeHF(model_name_or_path, *, device_map, dtype, attn_implementation, trust_remote_code, ...)` | `transcribe()`, `transcribe_long(path, long_audio_config=...)` |
+| `LongAudioConfig`, `LongAudioTranscriber`, `stitch_chunk_results`, `plan_audio_chunks` | Hour-scale chunk planning, custom backend wrapping, and offline chunk stitching |
 | `TranscriptionResult` | `speaker_count`, `segments`, `strict_json_ok`, …; `to_json()`, `to_rttm()`, `to_srt()`, `to_vtt()`, `to_text()` |
 
 ## Evaluation
@@ -272,16 +353,20 @@ pytest -v
 
 **FlashInfer sampler JIT errors** — run `export VLLM_USE_FLASHINFER_SAMPLER=0` before starting the server.
 
-**Exit code 2** — the output did not fully satisfy the strict JSON contract. Re-run with `--format json` and check `raw_text` / `finish_reason`; if it is `length`, shorten the clip or increase `--max-tokens` only if the context has room.
+**Exit code 2** — For single-pass inference, inspect `raw_text` and `finish_reason` with `--format json`; if `finish_reason` is `length`, shorten the clip or increase `--max-tokens` only if the context has room. Multi-chunk stitching leaves `raw_text` empty; check stderr for the zero-based chunk index, time range and reason.
+
+- For truncated or abnormally terminated long-audio chunks, or non-strict JSON with no recoverable segments, the SDK raises `IncompleteChunkError`. The CLI leaves the output file untouched. For `length`, increase `--max-tokens` within the context budget or reduce `--chunk-duration-s`.
+- When non-strict JSON contains usable segments, the SDK warns and returns `strict_json_ok=False`. The CLI writes the recovered output and returns `2`. A valid empty transcript for a normally completed silent chunk is allowed.
 
 **Exit code 3 with `--repeat`** — repeated greedy runs differed; confirm the server uses the launcher defaults.
 
-**Maximum audio length** — the default vLLM decoder accepts up to 10 minutes per clip, subject to the file size limit. See [Audio length](#audio-length).
+**Maximum audio length** — the launcher defaults to 20 minutes and 50 MiB per clip. The [context budget](#audio-length) also limits the transcript. For longer recordings, review the [experimental long-audio recipe and stitching limitations](#hour-scale-long-audio).
 
 **`--backend hf` fails with "requires optional HF dependencies"** — install the Transformers profile: `pip install -e ".[hf]" -c constraints/recommended.txt`.
 
 ## Limitations
 
-- **Audio length** — for longer recordings, follow the [chunking guidance](#audio-length).
+- **Audio length**: for single-request limits and chunking guidance, see [Audio length](#audio-length).
+- **Cross-chunk stitching** can split one speaker into several IDs or merge simultaneous voices. Review brief turns and reverberant recordings carefully.
 - **Acoustic extremes**: heavy noise, severe clipping, or many similar voices talking at once may still cause speaker confusion or missed short interjections.
 - **Privacy and consent**: obtain proper authorization and consent before transcribing recordings that contain personal data.

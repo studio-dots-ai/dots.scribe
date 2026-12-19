@@ -8,6 +8,7 @@ import shlex
 import sys
 from pathlib import Path
 
+from dots_scribe.audio import DEFAULT_AUDIO_DURATION_S
 from dots_scribe.vllm_plugin import (
     PLUGIN_GROUP,
     PLUGIN_NAME,
@@ -106,6 +107,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     env = os.environ.copy()
+    # A 20-minute mono PCM16 WAV at 16 kHz takes about 36.6 MiB.
+    env.setdefault("VLLM_MAX_AUDIO_DECODE_DURATION_S", str(DEFAULT_AUDIO_DURATION_S))
+    env.setdefault("VLLM_MAX_AUDIO_CLIP_FILESIZE_MB", "50")
     env.update(
         {
             "VLLM_PLUGINS": resolve_vllm_plugins(env.get("VLLM_PLUGINS")),
@@ -122,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
         print("ENV:")
         for k in (
             "VLLM_PLUGINS",
+            "VLLM_MAX_AUDIO_DECODE_DURATION_S",
+            "VLLM_MAX_AUDIO_CLIP_FILESIZE_MB",
             "DOTS_AUDIO_TIME_MARKER_INTERVAL_S",
             "DOTS_AUDIO_TIME_MARKER_FORMAT",
             "DOTS_AUDIO_PAD_HOP",
