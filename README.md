@@ -8,7 +8,7 @@
 
 <p><i>High-recall overlapping speech detection — <b>91.9% sustained overlap recall &amp; 5.4% DER</b> on blind <b>CHiME-8 NOTSOFAR-1</b>.</i></p>
 
-<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
 <p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="Interactive demo"></a> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
 
@@ -60,6 +60,11 @@ These benchmark results describe the original evaluation. Speaker counts and tim
 
 ## Quick Start
 
+> [!IMPORTANT]
+> **10 minutes by default. FP8 tested with 20 minutes in one request.** vLLM 0.32.0 defaults to 600 seconds and 25 MiB per clip. For a 20-minute recording, use the [FP8 example](docs/USAGE.md#fp8-20-minute-example). For longer recordings, see [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) for experimental chunking and speaker alignment.
+>
+> BF16 and FP8 support **64K (65,536) tokens** shared by the prompt, audio, time markers and transcript. With 22,000 tokens reserved for output, the [context budget](docs/USAGE.md#audio-length) alone allows roughly 48 minutes at 64K. The launcher defaults to 40,960 tokens.
+
 **1. Install**
 
 Use Python 3.12 and a compatible Linux GPU for the CUDA 12.9 serving example. The client supports Python 3.10–3.14.
@@ -81,14 +86,14 @@ Client-only, Transformers, Docker, and development setups: see [docs/USAGE.md](d
 
 BF16 and FP8 use the same `dots.scribe-serve` defaults on **vLLM 0.32.0**. The launcher serves `dots-scribe` at `http://127.0.0.1:8000` on one GPU (TP 1), with a 40,960-token context, 90% GPU memory utilization and up to 16 sequences. It keeps compilation and CUDA Graphs enabled. Leave `--dtype` at `bfloat16` for both checkpoints. vLLM reads FP8 quantization from the checkpoint configuration.
 
-Choose a checkpoint from the [dots.scribe collection](https://huggingface.co/collections/dots-studio/dotsscribe). Each link below is also the repository ID for `hf download`.
+Choose a checkpoint from the [dots.scribe collection](https://huggingface.co/collections/dots-studio/dotsscribe). Use the Hugging Face repository IDs below with `hf download`.
 
 <div align="center">
 
-| Precision | Hugging Face repository | Download size | Local directory | Notes |
+| Precision | Model repository | Download size | Local directory | Notes |
 |:---:|:---:|:---:|:---:|:---:|
 | FP8 | [dots-studio/dots.scribe-fp8](https://huggingface.co/dots-studio/dots.scribe-fp8) | 34.5 GB | `./dots.scribe-fp8` | Requires a GPU with blockwise FP8 support |
-| BF16 | [dots-studio/dots.scribe](https://huggingface.co/dots-studio/dots.scribe) | 63.5 GB | `./dots.scribe-bf16` | Original fine-tuned precision. |
+| BF16 | [dots-studio/dots.scribe](https://huggingface.co/dots-studio/dots.scribe)<br>[ModelScope](https://modelscope.ai/models/dots-studio/dots.scribe) | 63.5 GB | `./dots.scribe-bf16` | Original fine-tuned precision. |
 
 </div>
 
@@ -96,6 +101,14 @@ Choose a checkpoint from the [dots.scribe collection](https://huggingface.co/col
 
 ```bash
 hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
+dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
+```
+
+For a **20-minute FP8 recording**, use this command in place of the default launch command above.
+
+```bash
+VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
+VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 

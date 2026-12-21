@@ -8,7 +8,7 @@
 
 <p><i>高召回重叠语音检出 — 盲测 <b>CHiME-8 NOTSOFAR-1</b> 达 <b>91.9% 持续重叠召回率 / 5.4% DER</b>。</i></p>
 
-<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 权重"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 权重"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 权重"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 权重"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
 <p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="交互演示"></a> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
 
@@ -60,6 +60,11 @@
 
 ## 快速开始
 
+> [!IMPORTANT]
+> **默认单次 10 分钟，FP8 已实测单次转写 20 分钟。** vLLM 0.32.0 默认限制每段音频最长 600 秒、最大 25 MiB。处理 20 分钟录音时，请按 [FP8 示例](docs/USAGE_zh.md#fp8-单次转写-20-分钟)启动服务。更长录音可参考 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) 中的实验性分块与跨块说话人对齐方案。
+>
+> BF16 和 FP8 的 **64K（65,536 个 token）上下文**由提示词、音频、时间标记和转写结果共用。按 64K 预留 22,000 个输出 token，[仅从上下文估算](docs/USAGE_zh.md#音频时长)约可容纳 48 分钟音频。启动器默认使用 40,960 个 token。
+
 **1. 安装**
 
 CUDA 12.9 服务示例使用 Python 3.12 和具备兼容 GPU 的 Linux 环境。客户端支持 Python 3.10–3.14。
@@ -81,14 +86,14 @@ python -m pip install -c constraints/recommended.txt \
 
 BF16 和 FP8 均使用 **vLLM 0.32.0** 和 `dots.scribe-serve` 的默认配置。服务地址为 `http://127.0.0.1:8000`，模型名为 `dots-scribe`。默认单卡（TP 1），上下文 40,960 个 token，显存使用比例 90%，最多 16 条并发序列，保留编译和 CUDA Graph。两种权重的 `--dtype` 均保留 `bfloat16`，vLLM 从权重配置读取 FP8 量化信息。
 
-在 [dots.scribe 模型合集](https://huggingface.co/collections/dots-studio/dotsscribe) 中选择权重。下表的仓库名可直接用于 `hf download`。
+在 [dots.scribe 模型合集](https://huggingface.co/collections/dots-studio/dotsscribe) 中选择权重。使用 `hf download` 时，请填写下表中的 Hugging Face 仓库名。
 
 <div align="center">
 
-| 精度 | Hugging Face 仓库 | 权重包大小 | 本地目录 | 使用说明 |
+| 精度 | 模型仓库 | 权重包大小 | 本地目录 | 使用说明 |
 |:---:|:---:|:---:|:---:|:---:|
 | FP8 | [dots-studio/dots.scribe-fp8](https://huggingface.co/dots-studio/dots.scribe-fp8) | 34.5 GB | `./dots.scribe-fp8` | 需要支持分块 FP8 计算的 GPU |
-| BF16 | [dots-studio/dots.scribe](https://huggingface.co/dots-studio/dots.scribe) | 63.5 GB | `./dots.scribe-bf16` | 原始微调精度 |
+| BF16 | [dots-studio/dots.scribe](https://huggingface.co/dots-studio/dots.scribe)<br>[ModelScope](https://modelscope.ai/models/dots-studio/dots.scribe) | 63.5 GB | `./dots.scribe-bf16` | 原始微调精度 |
 
 </div>
 
@@ -96,6 +101,14 @@ BF16 和 FP8 均使用 **vLLM 0.32.0** 和 `dots.scribe-serve` 的默认配置�
 
 ```bash
 hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
+dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
+```
+
+如需用 **FP8 单次转写 20 分钟**，请用以下命令替换上面的默认启动命令。
+
+```bash
+VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
+VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 

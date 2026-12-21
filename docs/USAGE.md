@@ -4,6 +4,7 @@
 
 - [Installation profiles](#installation-profiles)
 - [Docker](#docker)
+- [Audio length](#audio-length)
 - [Transcription examples](#transcription-examples)
 - [Hour-scale long audio](#hour-scale-long-audio)
 - [Output reference](#output-reference)
@@ -58,6 +59,31 @@ docker run --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
 ```
 
 The server listens on `0.0.0.0` inside the container, while `-p 127.0.0.1:8000:8000` publishes it on the host loopback interface only. Keep this binding unless you have your own authentication layer in front of the server.
+
+## Audio length
+
+**The default server accepts clips up to 10 minutes.** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) checks decoded duration (`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`) and file size (`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`) before inference. The client normally sends a 16 kHz mono PCM16 WAV, so the size check applies to the converted file. Changing `--max-model-len` alone leaves both checks in place.
+
+BF16 and FP8 support 65,536 tokens (64K) in total. The default prompt and two-second TM2S markers add to the roughly 13 audio tokens per second. Leave room for the generated JSON as well. The estimates below reserve the client's maximum automatic output budget of 22,000 tokens and account for **context length only**.
+
+| Context | Audio duration | Estimated input + reserved output |
+|---|---:|---:|
+| 40,960 (launcher default) | 21 min | 18,900 + 22,000 |
+| 65,536 (model limit) | 48 min | 43,200 + 22,000 |
+
+These estimates ignore media limits and GPU memory. Frequent speaker changes and overlap can exhaust the output budget earlier. For long recordings, try 5-minute chunks with 30 seconds of overlap. Speaker IDs restart in each request. [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) describes experimental speaker alignment across chunks.
+
+### FP8 20-minute example
+
+We tested a single 20-minute recording with FP8 on vLLM 0.32.0. To try it, start the server with both media limits raised. Keep the default `--max-model-len 40960`.
+
+```bash
+VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
+VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
+dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
+```
+
+A 20-minute 16 kHz mono PCM16 WAV takes about 36.6 MiB. Our test used 18,022 input tokens including the default prompt and TM2S markers. With 22,000 tokens reserved for output, the request budget was 40,022 tokens. Monitor GPU memory when increasing clip length. If the transcript ends early or `finish_reason` is `length`, try shorter chunks.
 
 ## Transcription examples
 
@@ -325,19 +351,20 @@ pytest -v
 
 **FlashInfer sampler JIT errors** — run `export VLLM_USE_FLASHINFER_SAMPLER=0` before starting the server.
 
-**Exit code 2** — For single-pass inference, inspect `raw_text` and `finish_reason` with `--format json`. Multi-chunk stitching leaves `raw_text` empty. Check stderr for the zero-based chunk index, time range and reason.
+**Exit code 2** — For single-pass inference, inspect `raw_text` and `finish_reason` with `--format json`; if `finish_reason` is `length`, shorten the clip or increase `--max-tokens` only if the context has room. Multi-chunk stitching leaves `raw_text` empty; check stderr for the zero-based chunk index, time range and reason.
 
 - For truncated or abnormally terminated long-audio chunks, or non-strict JSON with no recoverable segments, the SDK raises `IncompleteChunkError`. The CLI leaves the output file untouched. For `length`, increase `--max-tokens` within the context budget or reduce `--chunk-duration-s`.
 - When non-strict JSON contains usable segments, the SDK warns and returns `strict_json_ok=False`. The CLI writes the recovered output and returns `2`. A valid empty transcript for a normally completed silent chunk is allowed.
 
 **Exit code 3 with `--repeat`** — repeated greedy runs differed; confirm the server uses the launcher defaults.
 
-**Maximum audio length** — single-pass inference handles up to ~30 minutes (`--max-model-len 40960`). For longer recordings, review the [limitations of cross-chunk stitching](#hour-scale-long-audio).
+**Maximum audio length** — the default vLLM decoder accepts up to 10 minutes per clip, subject to the file size limit. See [Audio length](#audio-length) for single-request limits and the 20-minute FP8 example; for multi-hour recordings, review the [experimental long-audio recipe and stitching limitations](#hour-scale-long-audio).
 
 **`--backend hf` fails with "requires optional HF dependencies"** — install the Transformers profile: `pip install -e ".[hf]" -c constraints/recommended.txt`.
 
 ## Limitations
 
+- **Audio length**: for single-request limits and chunking guidance, see [Audio length](#audio-length).
 - **Cross-chunk stitching** can split one speaker into several IDs or merge simultaneous voices. Review brief turns and reverberant recordings carefully.
 - **Acoustic extremes**: heavy noise, severe clipping, or many similar voices talking at once may still cause speaker confusion or missed short interjections.
 - **Privacy and consent**: obtain proper authorization and consent before transcribing recordings that contain personal data.
