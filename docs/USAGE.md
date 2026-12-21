@@ -60,7 +60,7 @@ The server listens on `0.0.0.0` inside the container, while `-p 127.0.0.1:8000:8
 
 ## Audio length
 
-**Split recordings over 10 minutes before using the default server.** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) checks decoded duration (`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`) and file size (`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`) before inference. The client normally sends a 16 kHz mono PCM16 WAV, so the size check applies to the converted file. Changing `--max-model-len` alone leaves both checks in place.
+**The default server accepts clips up to 10 minutes.** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) checks decoded duration (`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`) and file size (`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`) before inference. The client normally sends a 16 kHz mono PCM16 WAV, so the size check applies to the converted file. Changing `--max-model-len` alone leaves both checks in place.
 
 BF16 and FP8 support 65,536 tokens (64K) in total. The default prompt and two-second TM2S markers add to the roughly 13 audio tokens per second. Leave room for the generated JSON as well. The estimates below reserve the client's maximum automatic output budget of 22,000 tokens and account for **context length only**.
 
@@ -70,6 +70,18 @@ BF16 and FP8 support 65,536 tokens (64K) in total. The default prompt and two-se
 | 65,536 (model limit) | 48 min | 43,200 + 22,000 |
 
 These estimates ignore media limits and GPU memory. Frequent speaker changes and overlap can exhaust the output budget earlier. For long recordings, try 5-minute chunks with 30 seconds of overlap. Speaker IDs restart in each request. [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) describes experimental speaker alignment across chunks.
+
+### FP8 20-minute example
+
+We tested a single 20-minute recording with FP8 on vLLM 0.32.0. To try it, start the server with both media limits raised. Keep the default `--max-model-len 40960`.
+
+```bash
+VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
+VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
+dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
+```
+
+A 20-minute 16 kHz mono PCM16 WAV takes about 36.6 MiB. Our test used 18,022 input tokens including the default prompt and TM2S markers. With 22,000 tokens reserved for output, the request budget was 40,022 tokens. Monitor GPU memory when increasing clip length. If the transcript ends early or `finish_reason` is `length`, try shorter chunks.
 
 ## Transcription examples
 
