@@ -20,6 +20,10 @@
 
 > **🎯 Overlap-First Usability — CHiME-8 NOTSOFAR-1 Highlight:** On the blind single-channel **CHiME-8 NOTSOFAR-1** cocktail-party meeting benchmark (160 sessions), **dots.scribe** captures **91.90%** of sustained overlapping speech (≥600 ms overlap with ≥50% coverage, our `SOR@0.6s` metric) alongside **5.43% `DER@0.25s`** and **23.25% `tcp@5s`** — end-to-end with no sliding windows or external diarizers.
 
+## Latest Update
+
+**2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
+
 ## Overview
 
 **dots.scribe** puts **overlapping speech detection** first. Built on the Qwen3-Omni MoE Thinker architecture for real-world cocktail-party conversations, it explicitly detects and transcribes concurrent speakers instead of dropping interruptions (**91.90%** sustained overlap recall on blind **CHiME-8 NOTSOFAR-1**, **84.57%** across 6 bilingual meeting splits — **+21–67 pts** over competing end-to-end models), returning **who spoke, when, and what** as a single schema-valid JSON object.
