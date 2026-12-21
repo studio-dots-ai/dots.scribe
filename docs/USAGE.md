@@ -62,7 +62,7 @@ The server listens on `0.0.0.0` inside the container, while `-p 127.0.0.1:8000:8
 
 ## Audio length
 
-**The default server accepts clips up to 10 minutes.** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) checks decoded duration (`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`) and file size (`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`) before inference. The client normally sends a 16 kHz mono PCM16 WAV, so the size check applies to the converted file. Changing `--max-model-len` alone leaves both checks in place.
+**Up to 20 minutes per request by default.** For BF16 and FP8, `dots.scribe-serve` sets `VLLM_MAX_AUDIO_DECODE_DURATION_S=1200` and `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50` unless you set them in the environment. The size limit applies to the converted file, normally a 16 kHz mono PCM16 WAV. Running [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) directly defaults to 600 seconds and 25 MiB. Changing `--max-model-len` alone leaves both checks in place.
 
 BF16 and FP8 support 65,536 tokens (64K) in total. The default prompt and two-second TM2S markers add to the roughly 13 audio tokens per second. Leave room for the generated JSON as well. The estimates below reserve the client's maximum automatic output budget of 22,000 tokens and account for **context length only**.
 
@@ -71,15 +71,13 @@ BF16 and FP8 support 65,536 tokens (64K) in total. The default prompt and two-se
 | 40,960 (launcher default) | 21 min | 18,900 + 22,000 |
 | 65,536 (model limit) | 48 min | 43,200 + 22,000 |
 
-These estimates ignore media limits and GPU memory. Frequent speaker changes and overlap can exhaust the output budget earlier. For long recordings, try 5-minute chunks with 30 seconds of overlap. Speaker IDs restart in each request. [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) describes experimental speaker alignment across chunks.
+These estimates ignore media limits and GPU memory. Frequent speaker changes and overlap can exhaust the output budget earlier. For truncated results, try [`--long-audio`](#hour-scale-long-audio) with `--chunk-duration-s 300 --chunk-overlap-s 30`. See [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) for the discussion of cross-chunk speaker alignment.
 
 ### FP8 20-minute example
 
-We tested a single 20-minute recording with FP8 on vLLM 0.32.0. To try it, start the server with both media limits raised. Keep the default `--max-model-len 40960`.
+We tested one 20-minute FP8 request on vLLM 0.32.0 with the launcher’s default media limits and `--max-model-len 40960`.
 
 ```bash
-VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
-VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 
@@ -120,7 +118,7 @@ A runnable example is in [scripts/example_client.py](../scripts/example_client.p
 
 The experimental pipeline runs in four stages.
 
-1. **Pause-aligned chunking**: recordings shorter than `chunk_duration_s + min_tail_chunk_s` (default `600 s + 60 s`) bypass chunking completely. Longer files are split near low-energy pauses (`±15 s` search window) into ~10-minute chunks so words are rarely cut across boundaries.
+1. **Pause-aligned chunking**. By default, recordings up to 1,200 seconds run in one pass. For longer recordings, the planner looks for a low-energy pause within 15 seconds of the target. Each request stays within 1,200 seconds including overlap and trailing audio. With stock vLLM limits, set `--chunk-duration-s 600`. For targets above 1,200 seconds, check the [server limits and context budget](#audio-length).
 2. **Per-chunk SA-ASR**: each chunk is transcribed and diarized by `dots.scribe` (concurrently across `--chunk-workers` when targeting a vLLM server).
 3. **Clean single-speaker x-vectors**: overlapping speech intervals within each chunk are excluded, and a pure-PyTorch **WeSpeaker ResNet34-LM** (`pyannote/wespeaker-voxceleb-resnet34-LM`, 256-dim) extracts embeddings over 5 s clean speech sub-windows (`2.5 s` stride) without requiring `pyannote.audio` or `torchaudio`.
 4. **Two-stage AHC + PLDA-VBx clustering**: embeddings are projected through pretrained PLDA parameters from `pyannote/speaker-diarization-community-1`, initialized with centroid-linkage Euclidean AHC (`ahc_threshold=0.65`), and refined via Variational Bayes clustering (`vbx_fa=0.22, vbx_fb=0.8, vbx_max_iters=20`) to converge automatically to global speaker identities (`speaker_0, speaker_1, ...` in chronological order).
@@ -152,7 +150,7 @@ from dots_scribe import DotsScribeClient, LongAudioConfig
 
 client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
 cfg = LongAudioConfig(
-    chunk_duration_s=600.0,
+    chunk_duration_s=1200.0,
     max_workers=4,
     ahc_threshold=0.65,
     vbx_fa=0.22,
@@ -246,7 +244,7 @@ Default prompts live in [prompts/system_prompt.txt](../prompts/system_prompt.txt
 | `--repeat` | `1` | Run N greedy repeats and compare output hashes |
 | `--system-prompt[-file]` / `--user-prompt[-file]` | built-in | Override prompts |
 | `--long-audio` | off | Enable pause-aligned chunking and AHC + PLDA-VBx global speaker stitching |
-| `--chunk-duration-s` / `--chunk-overlap-s` | `600.0` / `0.0` | Target chunk length and optional boundary overlap (`--long-audio`) |
+| `--chunk-duration-s` / `--chunk-overlap-s` | `1200.0` / `0.0` | Target chunk length and optional boundary overlap (`--long-audio`) |
 | `--chunk-workers` | `1` | Concurrent chunk requests for `--backend vllm --long-audio` |
 | `--ahc-threshold` / `--vbx-fa` / `--vbx-fb` / `--vbx-max-iters` | `0.65` / `0.22` / `0.8` / `20` | Two-stage AHC + PLDA-VBx hyperparameters |
 | `--num-speakers` / `--min-speakers` / `--max-speakers` | auto | Optional global speaker count constraints (`--long-audio`) |
@@ -279,6 +277,8 @@ The launcher always sets `VLLM_PLUGINS=dots_scribe_tm2s` (appended to any existi
 Install `dots.scribe` into the same Python environment as vLLM (so the plugin entry point is registered), then:
 
 ```bash
+export VLLM_MAX_AUDIO_DECODE_DURATION_S="${VLLM_MAX_AUDIO_DECODE_DURATION_S:-1200}"
+export VLLM_MAX_AUDIO_CLIP_FILESIZE_MB="${VLLM_MAX_AUDIO_CLIP_FILESIZE_MB:-50}"
 export VLLM_PLUGINS="dots_scribe_tm2s"
 export DOTS_AUDIO_TIME_MARKER_INTERVAL_S="2.0"
 export DOTS_AUDIO_TIME_MARKER_FORMAT="seconds"
@@ -304,6 +304,8 @@ vllm serve ./dots.scribe-bf16 \
 
 | Variable | Value | Purpose |
 |---|---|---|
+| `VLLM_MAX_AUDIO_DECODE_DURATION_S` | `1200` | Maximum decoded seconds per clip |
+| `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB` | `50` | Maximum file size per clip (MiB) |
 | `VLLM_PLUGINS` | `dots_scribe_tm2s` | Load the dots.scribe vLLM plugin |
 | `DOTS_AUDIO_TIME_MARKER_INTERVAL_S` | `2.0` | TM2S anchor interval; unset = stock vLLM behavior |
 | `DOTS_AUDIO_TIME_MARKER_FORMAT` | `seconds` | Anchor text format |
@@ -358,7 +360,7 @@ pytest -v
 
 **Exit code 3 with `--repeat`** — repeated greedy runs differed; confirm the server uses the launcher defaults.
 
-**Maximum audio length** — the default vLLM decoder accepts up to 10 minutes per clip, subject to the file size limit. See [Audio length](#audio-length) for single-request limits and the 20-minute FP8 example; for multi-hour recordings, review the [experimental long-audio recipe and stitching limitations](#hour-scale-long-audio).
+**Maximum audio length** — the launcher defaults to 20 minutes and 50 MiB per clip. The [context budget](#audio-length) also limits the transcript. For longer recordings, review the [experimental long-audio recipe and stitching limitations](#hour-scale-long-audio).
 
 **`--backend hf` fails with "requires optional HF dependencies"** — install the Transformers profile: `pip install -e ".[hf]" -c constraints/recommended.txt`.
 

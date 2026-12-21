@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from dots_scribe.audio import DEFAULT_AUDIO_DURATION_S
 from dots_scribe.client import DotsScribeClient
 from dots_scribe.long_audio import IncompleteChunkError
 from dots_scribe.schema import TranscriptionResult
@@ -153,7 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--chunk-duration-s",
         type=float,
         default=None,
-        help="Target chunk duration in seconds for --long-audio (default: 600.0).",
+        help=f"Target chunk duration in seconds for --long-audio (default: {DEFAULT_AUDIO_DURATION_S}).",
     )
     long_group.add_argument(
         "--chunk-overlap-s",

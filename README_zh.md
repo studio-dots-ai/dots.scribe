@@ -61,7 +61,7 @@
 ## 快速开始
 
 > [!IMPORTANT]
-> **默认单次 10 分钟，FP8 已实测单次转写 20 分钟。** vLLM 0.32.0 默认限制每段音频最长 600 秒、最大 25 MiB。处理 20 分钟录音时，请按 [FP8 示例](docs/USAGE_zh.md#fp8-单次转写-20-分钟)启动服务。更长录音可参考 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) 中的实验性分块与跨块说话人对齐方案。
+> **默认单次最多 20 分钟。** `dots.scribe-serve` 为 BF16 和 FP8 设置每段 1,200 秒、50 MiB 的上限。[FP8 已实测单次转写 20 分钟](docs/USAGE_zh.md#fp8-单次转写-20-分钟)。更长录音可使用实验性的 [`--long-audio`](docs/USAGE_zh.md#小时级长音频处理) 分块并对齐说话人，详见 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1)。
 >
 > BF16 和 FP8 的 **64K（65,536 个 token）上下文**由提示词、音频、时间标记和转写结果共用。按 64K 预留 22,000 个输出 token，[仅从上下文估算](docs/USAGE_zh.md#音频时长)约可容纳 48 分钟音频。启动器默认使用 40,960 个 token。
 
@@ -101,14 +101,6 @@ BF16 和 FP8 均使用 **vLLM 0.32.0** 和 `dots.scribe-serve` 的默认配置�
 
 ```bash
 hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
-dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
-```
-
-如需用 **FP8 单次转写 20 分钟**，请用以下命令替换上面的默认启动命令。
-
-```bash
-VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
-VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 

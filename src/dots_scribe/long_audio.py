@@ -29,7 +29,11 @@ from pydantic import (
     model_validator,
 )
 
-from dots_scribe.audio import TARGET_SAMPLE_RATE, load_audio_mono_16k
+from dots_scribe.audio import (
+    DEFAULT_AUDIO_DURATION_S,
+    TARGET_SAMPLE_RATE,
+    load_audio_mono_16k,
+)
 from dots_scribe.schema import Segment, TranscriptionResult
 from dots_scribe.speaker_embeddings import (
     DEFAULT_WESPEAKER_REPO,
@@ -85,10 +89,10 @@ class LongAudioConfig(BaseModel):
 
     # Chunking parameters
     chunk_duration_s: float = Field(
-        600.0,
+        DEFAULT_AUDIO_DURATION_S,
         gt=30.0,
         le=1800.0,
-        description="Target chunk duration in seconds (default: 600s / 10 min).",
+        description="Target chunk duration in seconds.",
     )
     chunk_overlap_s: float = Field(
         0.0,
@@ -312,6 +316,10 @@ def _find_pause_split(
     rms = np.sqrt(np.maximum((csum[starts + win] - csum[starts]) / float(win), 0.0))
     centers_s = lo_s + (starts + 0.5 * win) / float(sample_rate)
 
+    # A flat signal gives no reason to move a cut off the target.
+    if np.ptp(rms) == 0:
+        return float(np.clip(target_s, min_s, max_s))
+
     # Normalize energy and add a mild preference for splits close to target_s
     scale = float(np.percentile(rms, 90)) + 1e-8
     norm_rms = rms / scale
@@ -324,7 +332,7 @@ def plan_audio_chunks(
     waveform: np.ndarray,
     sample_rate: int,
     *,
-    chunk_duration_s: float = 600.0,
+    chunk_duration_s: float = DEFAULT_AUDIO_DURATION_S,
     chunk_overlap_s: float = 0.0,
     boundary_search_s: float = 15.0,
     min_tail_chunk_s: float = 60.0,
@@ -333,35 +341,39 @@ def plan_audio_chunks(
     duration_s = float(len(waveform)) / float(sample_rate) if sample_rate > 0 else 0.0
     if duration_s <= 0.0:
         return []
-    if duration_s <= chunk_duration_s + min_tail_chunk_s:
-        return [
-            AudioChunkWindow(
-                index=0,
-                start_s=0.0,
-                end_s=round(duration_s, 3),
-                keep_start_s=0.0,
-                keep_end_s=round(duration_s, 3),
-            )
-        ]
-
+    # Shorter targets may absorb tails up to stock vLLM's 600 s limit.
+    # For longer targets, count both overlap and tails against the target.
+    request_limit_s = max(600.0, chunk_duration_s)
+    half_ov = 0.5 * float(chunk_overlap_s)
     boundaries: list[float] = [0.0]
     cursor_s = 0.0
-    while duration_s - cursor_s > chunk_duration_s + min_tail_chunk_s:
-        target_s = cursor_s + chunk_duration_s
+    while True:
+        left_context = half_ov if cursor_s > 0 else 0.0
+        available_s = request_limit_s - left_context
+        if duration_s - cursor_s <= min(
+            chunk_duration_s + min_tail_chunk_s, available_s
+        ):
+            break
+
+        # Internal chunks also need room for the right half of the overlap.
+        latest_s = min(
+            cursor_s + available_s - half_ov,
+            duration_s - max(30.0, min_tail_chunk_s * 0.5),
+        )
+        target_s = min(cursor_s + chunk_duration_s, latest_s)
         split_s = _find_pause_split(
             waveform,
             sample_rate,
             target_s,
             search_s=boundary_search_s,
             min_s=cursor_s + max(30.0, chunk_duration_s * 0.5),
-            max_s=duration_s - max(30.0, min_tail_chunk_s * 0.5),
+            max_s=latest_s,
         )
         boundaries.append(split_s)
         cursor_s = split_s
     boundaries.append(round(duration_s, 3))
 
     chunks: list[AudioChunkWindow] = []
-    half_ov = 0.5 * float(chunk_overlap_s)
     num_chunks = len(boundaries) - 1
     for idx in range(num_chunks):
         keep_start = boundaries[idx]

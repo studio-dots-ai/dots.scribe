@@ -62,7 +62,7 @@ docker run --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
 
 ## 音频时长
 
-**默认服务单次最多解码 10 分钟。** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) 在推理前检查解码时长（`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`）和文件大小（`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`）。客户端默认发送 16 kHz 单声道 PCM16 WAV，文件大小以转换后的音频为准。单独调大 `--max-model-len` 不会改变这两项限制。
+**默认单次最多 20 分钟。** `dots.scribe-serve` 为 BF16 和 FP8 设置 `VLLM_MAX_AUDIO_DECODE_DURATION_S=1200` 和 `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50`，已设置的环境变量优先。客户端默认发送 16 kHz 单声道 PCM16 WAV，文件大小以转换后的音频为准。直接使用 [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) 时，原生默认值为 600 秒和 25 MiB。单独调大 `--max-model-len` 不会改变这两项限制。
 
 BF16 和 FP8 的上下文上限均为 65,536 个 token（64K）。音频每秒约占 13 个 token，此外还要计入默认提示词、每两秒插入的 TM2S 时间标记和生成的 JSON。按客户端自动分配的输出预算上限 22,000 个 token 估算，**仅考虑上下文**时可容纳的音频时长如下。
 
@@ -71,15 +71,13 @@ BF16 和 FP8 的上下文上限均为 65,536 个 token（64K）。音频每秒�
 | 40,960（启动器默认值） | 约 21 分钟 | 18,900 + 22,000 |
 | 65,536（模型上限） | 约 48 分钟 | 43,200 + 22,000 |
 
-以上估算未考虑音频解码限制和显存。频繁换人、多人叠讲也可能提前耗尽输出预算。长录音建议从每块 5 分钟、相邻块重叠 30 秒开始。每次请求都会重新分配说话人编号，跨块对齐的实验方案见 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1)。
+以上估算未考虑音频解码限制和显存。频繁换人、多人叠讲可能提前耗尽输出预算。遇到截断时，可尝试 [`--long-audio`](#小时级长音频处理) 并指定 `--chunk-duration-s 300 --chunk-overlap-s 30`。跨块说话人对齐的讨论见 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1)。
 
 ### FP8 单次转写 20 分钟
 
-我们在 vLLM 0.32.0 上用 FP8 单次转写了一段 20 分钟的录音。启动服务时同时提高解码时长和文件大小上限，保留默认的 `--max-model-len 40960`。
+我们在 vLLM 0.32.0 上用 FP8 单次转写了一段 20 分钟的录音，使用启动器默认的音频限制和 `--max-model-len 40960`。
 
 ```bash
-VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
-VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 
@@ -120,7 +118,7 @@ dots.scribe 共同第一作者 [@PigeonDan1](https://github.com/PigeonDan1) 在 
 
 跨块拼接的处理步骤如下。
 
-1. **停顿感知分块**：时长不超过 `chunk_duration_s + min_tail_chunk_s`（默认 `600 s + 60 s`）的音频直接走单通推理；更长音频在目标切分点附近 `±15 s` 范围内搜索低能量停顿，按约 10 分钟一块切分，尽量避免截断词语。
+1. **停顿感知分块**。默认对不超过 1,200 秒的录音做单次推理。更长的录音在目标切分点附近 15 秒内寻找低能量停顿。计入重叠区和尾段后，每块仍不超过 1,200 秒。使用原生 vLLM 默认限制时，请指定 `--chunk-duration-s 600`。超过 1,200 秒的目标需要同步检查[服务端限制和上下文预算](#音频时长)。
 2. **分块端到端转写与日志**：每块仍由 `dots.scribe` 完成端到端转写、重叠语音保留与局部说话人区分（连接 vLLM 服务时可通过 `--chunk-workers` 并发请求多块）。
 3. **非重叠纯净声纹提取**：自动剔除块内多人叠讲时段，使用纯 PyTorch 实现的 **WeSpeaker ResNet34-LM**（`pyannote/wespeaker-voxceleb-resnet34-LM`，256 维）按 5 秒子窗（步长 `2.5 s`）提取说话人声纹向量，无需安装 `pyannote.audio` 或 `torchaudio`。
 4. **两阶段 AHC + PLDA-VBx 全局聚类**：声纹经 `pyannote/speaker-diarization-community-1` 预训练 PLDA 投影后，先通过质心法欧氏距离 AHC（`ahc_threshold=0.65`）获得初始簇，再用 VBx 变分贝叶斯聚类（`vbx_fa=0.22, vbx_fb=0.8, vbx_max_iters=20`）自动收敛出全局说话人数与全局说话人身份（按首次发声顺序统一编号为 `speaker_0, speaker_1, ...`）。
@@ -152,7 +150,7 @@ from dots_scribe import DotsScribeClient, LongAudioConfig
 
 client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
 cfg = LongAudioConfig(
-    chunk_duration_s=600.0,
+    chunk_duration_s=1200.0,
     max_workers=4,
     ahc_threshold=0.65,
     vbx_fa=0.22,
@@ -246,7 +244,7 @@ WEBVTT
 | `--repeat` | `1` | 重复 N 次贪心解码并比对哈希 |
 | `--system-prompt[-file]` / `--user-prompt[-file]` | 内置 | 覆盖提示词 |
 | `--long-audio` | 关闭 | 开启小时级停顿分块与 AHC + PLDA-VBx 全局说话人拼接 |
-| `--chunk-duration-s` / `--chunk-overlap-s` | `600.0` / `0.0` | 目标分块时长与可选边界重叠（`--long-audio`） |
+| `--chunk-duration-s` / `--chunk-overlap-s` | `1200.0` / `0.0` | 目标分块时长与可选边界重叠（`--long-audio`） |
 | `--chunk-workers` | `1` | `--backend vllm --long-audio` 的分块并发请求数 |
 | `--ahc-threshold` / `--vbx-fa` / `--vbx-fb` / `--vbx-max-iters` | `0.65` / `0.22` / `0.8` / `20` | 两阶段 AHC + PLDA-VBx 聚类参数 |
 | `--num-speakers` / `--min-speakers` / `--max-speakers` | 自动 | 可选全局说话人数约束（`--long-audio`） |
@@ -279,6 +277,8 @@ WEBVTT
 先在 vLLM 所在的同一 Python 环境中安装 `dots.scribe`（完成插件注册），然后：
 
 ```bash
+export VLLM_MAX_AUDIO_DECODE_DURATION_S="${VLLM_MAX_AUDIO_DECODE_DURATION_S:-1200}"
+export VLLM_MAX_AUDIO_CLIP_FILESIZE_MB="${VLLM_MAX_AUDIO_CLIP_FILESIZE_MB:-50}"
 export VLLM_PLUGINS="dots_scribe_tm2s"
 export DOTS_AUDIO_TIME_MARKER_INTERVAL_S="2.0"
 export DOTS_AUDIO_TIME_MARKER_FORMAT="seconds"
@@ -304,6 +304,8 @@ vllm serve ./dots.scribe-bf16 \
 
 | 变量 | 取值 | 作用 |
 |---|---|---|
+| `VLLM_MAX_AUDIO_DECODE_DURATION_S` | `1200` | 单段解码时长上限（秒） |
+| `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB` | `50` | 单段文件大小上限（MiB） |
 | `VLLM_PLUGINS` | `dots_scribe_tm2s` | 加载 dots.scribe vLLM 插件 |
 | `DOTS_AUDIO_TIME_MARKER_INTERVAL_S` | `2.0` | TM2S 锚点间隔；未设置时与原版 vLLM 行为一致 |
 | `DOTS_AUDIO_TIME_MARKER_FORMAT` | `seconds` | 锚点文本格式 |
@@ -358,7 +360,7 @@ pytest -v
 
 **`--repeat` 退出码 3** — 多次贪心输出不一致，请确认服务使用启动器默认参数。
 
-**单条音频最长多长** — vLLM 默认最多解码 10 分钟，同时受文件大小限制。单次请求上限与 FP8 单次 20 分钟示例详见[音频时长](#音频时长)；小时级长录音请先阅读[实验性长音频方案与跨块拼接风险](#小时级长音频处理)。
+**单条音频最长多长** — 启动器默认上限为 20 分钟、50 MiB，实际可转写时长还取决于[上下文预算](#音频时长)。更长的录音请参考[实验性长音频方案与跨块拼接风险](#小时级长音频处理)。
 
 **`--backend hf` 报错 "requires optional HF dependencies"** — 请安装 Transformers 方案：`pip install -e ".[hf]" -c constraints/recommended.txt`。
 

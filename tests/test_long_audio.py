@@ -99,6 +99,41 @@ def test_plan_audio_chunks_short_bypass_and_pause_alignment() -> None:
     assert chunks[1].start_s == pytest.approx(chunks[1].keep_start_s - 2.0, abs=0.02)
 
 
+@pytest.mark.parametrize("duration", [600, 660, 1199, 1200, 1201, 1250, 1260, 2400, 7200])
+@pytest.mark.parametrize("overlap", [0, 30, 60])
+def test_default_server_limit_includes_tail_and_overlap(duration, overlap):
+    sr = 100
+    audio = np.zeros(sr * duration, dtype=np.float32)
+    chunks = plan_audio_chunks(audio, sr, chunk_overlap_s=overlap)
+    assert (len(chunks) == 1) == (duration <= 1200)
+    assert chunks[0].start_s == chunks[0].keep_start_s == 0
+    assert chunks[-1].end_s == chunks[-1].keep_end_s == duration
+    for chunk in chunks:
+        assert 0 < chunk.duration_s <= 1200
+        assert chunk.start_s <= chunk.keep_start_s < chunk.keep_end_s <= chunk.end_s
+    for left, right in zip(chunks, chunks[1:]):
+        assert left.keep_end_s == right.keep_start_s
+        assert left.end_s - right.start_s == pytest.approx(overlap)
+
+
+def test_pause_after_server_limit_is_not_used():
+    assert LongAudioConfig().chunk_duration_s == 1200
+    sr = 100
+    audio = np.ones(sr * 2000, dtype=np.float32)
+    audio[1205 * sr : 1210 * sr] = 0
+    assert all(c.duration_s <= 1200 for c in plan_audio_chunks(audio, sr))
+    # A higher target explicitly opts in to a larger server budget.
+    chunks = plan_audio_chunks(audio, sr, chunk_duration_s=1500)
+    assert 1200 < chunks[0].duration_s <= 1500
+
+
+@pytest.mark.parametrize("duration", [660, 1250])
+def test_stock_vllm_chunk_target_respects_600_second_limit(duration):
+    audio = np.zeros(100 * duration, dtype=np.float32)
+    chunks = plan_audio_chunks(audio, 100, chunk_duration_s=600)
+    assert all(c.duration_s <= 600 for c in chunks)
+
+
 def test_plan_audio_chunks_multi_hour_coverage() -> None:
     # 2.5-hour (9000s) waveform at 100 Hz synthetic rate to verify full tiling quickly
     sr = 100

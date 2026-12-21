@@ -61,7 +61,7 @@ These benchmark results describe the original evaluation. Speaker counts and tim
 ## Quick Start
 
 > [!IMPORTANT]
-> **10 minutes by default. FP8 tested with 20 minutes in one request.** vLLM 0.32.0 defaults to 600 seconds and 25 MiB per clip. For a 20-minute recording, use the [FP8 example](docs/USAGE.md#fp8-20-minute-example). For longer recordings, see [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) for experimental chunking and speaker alignment.
+> **Up to 20 minutes per request by default.** `dots.scribe-serve` sets limits of 1,200 seconds and 50 MiB per clip for BF16 and FP8. We tested [20 minutes in one FP8 request](docs/USAGE.md#fp8-20-minute-example). For longer recordings, try experimental [`--long-audio` stitching](docs/USAGE.md#hour-scale-long-audio) and see [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1).
 >
 > BF16 and FP8 support **64K (65,536) tokens** shared by the prompt, audio, time markers and transcript. With 22,000 tokens reserved for output, the [context budget](docs/USAGE.md#audio-length) alone allows roughly 48 minutes at 64K. The launcher defaults to 40,960 tokens.
 
@@ -101,14 +101,6 @@ Choose a checkpoint from the [dots.scribe collection](https://huggingface.co/col
 
 ```bash
 hf download dots-studio/dots.scribe-fp8 --local-dir ./dots.scribe-fp8
-dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
-```
-
-For a **20-minute FP8 recording**, use this command in place of the default launch command above.
-
-```bash
-VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
-VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
 dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
 ```
 

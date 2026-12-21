@@ -19,9 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 )
 def test_serving_defaults(checkpoint, monkeypatch, capsys):
     monkeypatch.delenv("VLLM_PLUGINS", raising=False)
+    monkeypatch.delenv("VLLM_MAX_AUDIO_DECODE_DURATION_S", raising=False)
+    monkeypatch.delenv("VLLM_MAX_AUDIO_CLIP_FILESIZE_MB", raising=False)
     assert serve_cli.main(["--model-name-or-path", checkpoint, "--dry-run"]) == 0
     env, command = capsys.readouterr().out.split("CMD:\n")
     assert "VLLM_PLUGINS=dots_scribe_tm2s" in env
+    assert "VLLM_MAX_AUDIO_DECODE_DURATION_S=1200" in env.split()
+    assert "VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50" in env.split()
     assert "DOTS_AUDIO_TIME_MARKER_INTERVAL_S=2.0" in env
     assert "DOTS_AUDIO_TIME_MARKER_FORMAT=seconds" in env
     assert "DOTS_AUDIO_PAD_HOP=0" in env
@@ -48,6 +52,15 @@ def test_serving_defaults(checkpoint, monkeypatch, capsys):
     assert "--enforce-eager" not in argv
     assert "--quantization" not in argv
     assert "--trust-remote-code" not in argv
+
+
+def test_serving_preserves_explicit_audio_limits(monkeypatch, capsys):
+    monkeypatch.setenv("VLLM_MAX_AUDIO_DECODE_DURATION_S", "600")
+    monkeypatch.setenv("VLLM_MAX_AUDIO_CLIP_FILESIZE_MB", "25")
+    assert serve_cli.main(["--model-name-or-path", "local", "--dry-run"]) == 0
+    env = capsys.readouterr().out.split("CMD:")[0].split()
+    assert "VLLM_MAX_AUDIO_DECODE_DURATION_S=600" in env
+    assert "VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25" in env
 
 
 def test_shell_launcher_matches_cli():
