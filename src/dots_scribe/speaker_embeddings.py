@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import math
 import os
-import pickle
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -26,19 +25,15 @@ from dots_scribe.audio import TARGET_SAMPLE_RATE
 DEFAULT_WESPEAKER_REPO = "pyannote/wespeaker-voxceleb-resnet34-LM"
 DEFAULT_WESPEAKER_FILENAME = "pytorch_model.bin"
 
-_ALLOWED_PICKLE_MODULES = frozenset(
-    {
-        "collections",
-        "torch",
-        "torch._utils",
-        "torch.torch_version",
-    }
-)
-_ALLOWED_PICKLE_PREFIXES = (
-    "pyannote.",
-    "pytorch_lightning.",
-    "lightning.",
-    "omegaconf.",
+DEFAULT_WESPEAKER_REVISION = "837717ddb9ff5507820346191109dc79c958d614"
+
+# Only the metadata names present in the pinned public WeSpeaker checkpoint.
+# No pyannote or Lightning classes are imported or instantiated.
+_METADATA_NAMES = (
+    "pyannote.audio.core.task.Specifications",
+    "pyannote.audio.core.task.Problem",
+    "pyannote.audio.core.task.Resolution",
+    "torch.torch_version.TorchVersion",
 )
 
 
@@ -50,30 +45,6 @@ class _DummyMetadataObject:
 
     def __setstate__(self, state: Any) -> None:
         pass
-
-
-class _RestrictedUnpickler(pickle.Unpickler):
-    """Allowlisted unpickler that loads tensor weights while stubbing metadata."""
-
-    def find_class(self, module: str, name: str) -> Any:
-        if module in _ALLOWED_PICKLE_MODULES:
-            return super().find_class(module, name)
-        if module.startswith(_ALLOWED_PICKLE_PREFIXES):
-            return _DummyMetadataObject
-        raise pickle.UnpicklingError(
-            f"Blocked disallowed pickle global {module}.{name!r} while loading "
-            "WeSpeaker checkpoint."
-        )
-
-
-class _RestrictedPickleModule:
-    """Drop-in ``pickle_module`` shim for ``torch.load``."""
-
-    Unpickler = _RestrictedUnpickler
-
-    @staticmethod
-    def load(file_obj: Any, **kwargs: Any) -> Any:
-        return _RestrictedUnpickler(file_obj, **kwargs).load()
 
 
 def _import_torch() -> Any:
@@ -336,6 +307,9 @@ def _resolve_wespeaker_checkpoint(
     resolved_token = hf_token or os.environ.get("HF_TOKEN")
     downloaded = hf_hub_download(
         repo_id=str(model_name_or_path),
+        revision=DEFAULT_WESPEAKER_REVISION
+        if str(model_name_or_path) == DEFAULT_WESPEAKER_REPO
+        else None,
         filename=filename,
         token=resolved_token,
         cache_dir=str(cache_dir) if cache_dir is not None else None,
@@ -355,18 +329,10 @@ def _load_wespeaker_state_dict(checkpoint_path: Path) -> dict[str, Any]:
             ) from exc
         raw: Any = load_file(str(checkpoint_path), device="cpu")
     else:
-        try:
+        metadata = [(_DummyMetadataObject, name) for name in _METADATA_NAMES]
+        with torch.serialization.safe_globals(metadata):
             raw = torch.load(
-                str(checkpoint_path),
-                map_location="cpu",
-                weights_only=True,
-            )
-        except Exception:
-            raw = torch.load(
-                str(checkpoint_path),
-                map_location="cpu",
-                weights_only=False,
-                pickle_module=_RestrictedPickleModule,
+                str(checkpoint_path), map_location="cpu", weights_only=True
             )
 
     if (

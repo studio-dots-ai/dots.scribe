@@ -87,21 +87,33 @@ A runnable example is in [scripts/example_client.py](../scripts/example_client.p
 
 ## Hour-scale long audio
 
-Single-pass `dots.scribe` inference covers clips up to ~30 minutes within the 40K–64K context window. For multi-hour recordings (meetings, podcasts, earnings calls, interviews), enable the built-in `--long-audio` pipeline (or `transcribe_long()` in Python):
+[@PigeonDan1](https://github.com/PigeonDan1), a co-first author of dots.scribe, developed the original AHC + PLDA-VBx speaker stitching recipe and reported the tuning results in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2). The dots.scribe maintainers subsequently revised overlap handling, chunk boundaries and credential handling, and added regression tests.
+
+> [!NOTE]
+> Long-audio stitching is an experimental feature. Cross-chunk speaker alignment may introduce occasional speaker-count discrepancies, particularly for brief or overlapping utterances. For recordings within the supported context window, single-pass inference is recommended.
+
+The experimental pipeline runs in four stages.
 
 1. **Pause-aligned chunking**: recordings shorter than `chunk_duration_s + min_tail_chunk_s` (default `600 s + 60 s`) bypass chunking completely. Longer files are split near low-energy pauses (`±15 s` search window) into ~10-minute chunks so words are rarely cut across boundaries.
 2. **Per-chunk SA-ASR**: each chunk is transcribed and diarized by `dots.scribe` (concurrently across `--chunk-workers` when targeting a vLLM server).
 3. **Clean single-speaker x-vectors**: overlapping speech intervals within each chunk are excluded, and a pure-PyTorch **WeSpeaker ResNet34-LM** (`pyannote/wespeaker-voxceleb-resnet34-LM`, 256-dim) extracts embeddings over 5 s clean speech sub-windows (`2.5 s` stride) without requiring `pyannote.audio` or `torchaudio`.
 4. **Two-stage AHC + PLDA-VBx clustering**: embeddings are projected through pretrained PLDA parameters from `pyannote/speaker-diarization-community-1`, initialized with centroid-linkage Euclidean AHC (`ahc_threshold=0.65`), and refined via Variational Bayes clustering (`vbx_fa=0.22, vbx_fb=0.8, vbx_max_iters=20`) to converge automatically to global speaker identities (`speaker_0, speaker_1, ...` in chronological order).
 
-> **Pretrained clustering weights:** `pyannote/wespeaker-voxceleb-resnet34-LM` is ungated (CC-BY-4.0). `pyannote/speaker-diarization-community-1` PLDA files (`plda/xvec_transform.npz`, `plda/plda.npz`) are gated CC-BY-4.0 on Hugging Face — accept the model terms once and export `HF_TOKEN`, or pass a local directory via `--plda-model /path/to/plda`.
+> **Pretrained clustering weights:** `pyannote/wespeaker-voxceleb-resnet34-LM` is ungated (CC-BY-4.0). `pyannote/speaker-diarization-community-1` PLDA files (`plda/xvec_transform.npz`, `plda/plda.npz`) are gated CC-BY-4.0 on Hugging Face — accept the model terms once and provide `HF_TOKEN` through your secret manager, or pass a local directory via `--plda-model /path/to/plda`.
+
+**Speaker identity and privacy**
+
+- Embeddings use only intervals labeled as solo speech. By default, speakers with less than 0.5 s of solo speech get no embedding. Unmatched local IDs stay separate and may inflate the count. An explicit one-speaker limit assigns a single ID. Unsatisfiable count constraints raise an error.
+- Multi-chunk stitching emits a `UserWarning`. If simultaneous speakers in a chunk share a global ID, the warning flags the attribution for review. The cluster assignment is preserved. Overlap alone never splits a cluster.
+- Chunk overlap defaults to zero. When enabled, reconciliation pairs matching text from the same speaker with strongly overlapping timestamps at a boundary. Different wording or segmentation can still cause omissions or duplicates.
+- Use authorized recordings. Chunks are written to a temporary directory and cleaned up on return or exception. The vLLM client sends audio to the configured server. Check its access and retention policies. Speaker embeddings stay local to the stitching process. Supply credentials through a secret manager and keep them out of command history and logs.
+- For offline clustering, specify both `--embedding-model /path/to/model.safetensors` and `--plda-model /path/to/plda`. Fully offline inference also requires a local ASR model and backend.
 
 ```bash
 # Install optional clustering dependencies (pure PyTorch + SciPy + huggingface-hub)
 pip install -e ".[long-audio]"
 
 # Transcribe a 2-hour recording against a running vLLM server (4 concurrent chunks)
-export HF_TOKEN=hf_...
 dots.scribe --server http://127.0.0.1:8000 \
   --audio two_hour_meeting.wav \
   --long-audio \
@@ -124,13 +136,22 @@ result = client.transcribe_long("two_hour_meeting.wav", long_audio_config=cfg)
 print(result.speaker_count, len(result.segments))
 ```
 
-Defaults were tuned on **100 full open-source sessions (71.2 hours)** across English and Mandarin meetings (`AMI`, `AliMeeting`, `AISHELL-4`, real ~10-min `dots.scribe` chunk outputs stitched into full 12.5–47.8 min meetings) and hour-scale multi-speaker calls (`Earnings21`, 18.3–95.6 min, 2–20 speakers, 10-min chunks):
+### Original stitching experiments
 
-| Benchmark (Full Session) | Unstitched Chunks (`DER@0.25s↓`) | Stock Community-1 (`0.60 / 0.07 / 0.80`) | **Tuned Default (`0.65 / 0.22 / 0.80`)** | Oracle Stitching Bound |
+[@PigeonDan1](https://github.com/PigeonDan1) tuned the original recipe on 100 sessions (71.2 hours), including splits labeled Test. These historical tuning results predate the changes to overlap handling. Independent held-out evaluation of the updated implementation is pending.
+
+**Full meetings** used approximately 10-minute dots.scribe chunk outputs for AMI, AliMeeting and AISHELL-4.
+
+| Benchmark (Full Session) | Unstitched Chunks (`DER@0.25s↓`) | Stock Community-1 (`0.60 / 0.07 / 0.80`) | **Original tuning (`0.65 / 0.22 / 0.80`)** | Oracle Stitching Bound |
 |---|---:|---:|---:|---:|
 | **AMI Test** *(EN, 16 meetings, 12.5–47.8 m)* | 55.06% | 9.07% *(cpWER 12.35%)* | **9.07%** *(cpWER 12.31%, tcp@5s 12.93%, MAE 0.31)* | 8.98% *(cpWER 12.13%)* |
 | **AliMeeting Test** *(ZH, 20 meetings, 29.4–34.8 m)* | 63.05% | 19.36% *(cpCER 40.56%)* | **5.47%** *(cpCER 16.67%, tcp@5s 16.91%, MAE 0.05)* | 4.57% *(cpCER 15.07%)* |
 | **AISHELL-4 Test** *(ZH, 20 meetings, 36.3–39.6 m)* | 46.80% | 25.95% *(cpCER 49.73%)* | **5.73%** *(cpCER 15.52%, tcp@5s 16.04%, MAE 0.40)* | 4.34% *(cpCER 13.37%)* |
+
+**Earnings21 measures stitching DER only.** End-to-end diarization error was not measured in this table. The 16 calls lasting at least 60 minutes are included in the 44 calls. The longest lasted 95.6 minutes.
+
+| Benchmark (Full Session) | Unstitched Chunks (`Stitching DER@0.25s↓`) | Stock Community-1 (`0.60 / 0.07 / 0.80`) | **Original tuning (`0.65 / 0.22 / 0.80`)** | Oracle Stitching Bound |
+|---|---:|---:|---:|---:|
 | **Earnings21 All** *(EN, 44 calls, 18.3–95.6 m, 2–20 spk)* | 55.23% | 8.30% *(MAE 3.11)* | **2.32%** *(SpkAcc 63.6%, MAE 0.41)* | 0.00% |
 | **Earnings21 ≥ 60 min** *(EN, 16 calls, 60.0–95.6 m)* | — | 8.91% *(MAE 5.31)* | **1.92%** *(SpkAcc 62.5%, MAE 0.50)* | 0.00% |
 
@@ -308,12 +329,12 @@ pytest -v
 
 **Exit code 3 with `--repeat`** — repeated greedy runs differed; confirm the server uses the launcher defaults.
 
-**Maximum audio length** — single-pass inference handles up to ~30 minutes (`--max-model-len 40960`). For longer or multi-hour recordings, pass `--long-audio` (or call `transcribe_long()`) to split on pauses and align speakers globally with WeSpeaker ResNet34-LM + AHC/PLDA-VBx.
+**Maximum audio length** — single-pass inference handles up to ~30 minutes (`--max-model-len 40960`). For longer recordings, review the [limitations of cross-chunk stitching](#hour-scale-long-audio).
 
 **`--backend hf` fails with "requires optional HF dependencies"** — install the Transformers profile: `pip install -e ".[hf]" -c constraints/recommended.txt`.
 
 ## Limitations
 
-- **Single-pass vs. hour-scale audio**: single-pass calls target up to ~30 minutes; multi-hour audio uses `--long-audio` chunking plus cross-chunk speaker clustering, where ultra-brief speakers (<1 s of total speech) or heavily reverberant voices can occasionally split or merge across chunks.
+- **Cross-chunk stitching** can split one speaker into several IDs or merge simultaneous voices. Review brief turns and reverberant recordings carefully.
 - **Acoustic extremes**: heavy noise, severe clipping, or many similar voices talking at once may still cause speaker confusion or missed short interjections.
 - **Privacy and consent**: obtain proper authorization and consent before transcribing recordings that contain personal data.

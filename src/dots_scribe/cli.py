@@ -144,8 +144,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--long-audio",
         action="store_true",
         help=(
-            "Enable automatic pause-aligned chunking and global speaker stitching "
-            "(WeSpeaker ResNet34-LM + AHC + PLDA-VBx) for multi-hour recordings."
+            "Experimental cross-chunk speaker stitching. Not recommended when "
+            "accurate speaker counts or overlap detection matter."
         ),
     )
     long_group.add_argument(

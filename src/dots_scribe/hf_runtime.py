@@ -233,15 +233,8 @@ class DotsScribeHF:
         if cfg.max_workers > 1:
             cfg = cfg.model_copy(update={"max_workers": 1})
 
-        cache_key = (
-            cfg.embedding_model,
-            cfg.plda_model,
-            cfg.plda_subfolder,
-            cfg.embedding_device,
-            cfg.hf_token,
-            cfg.cache_dir,
-        )
-        cached = self._long_audio_models.get(cache_key)
+        cache_key = cfg.model_cache_key()
+        cached = self._long_audio_models.get(cache_key) if cache_key is not None else None
         extractor, plda = cached if cached is not None else (None, None)
 
         transcriber = LongAudioTranscriber(
@@ -256,7 +249,11 @@ class DotsScribeHF:
             top_p=top_p,
             max_tokens=max_tokens,
         )
-        if transcriber._extractor is not None and transcriber._plda is not None:
+        if (
+            cache_key is not None
+            and transcriber._extractor is not None
+            and transcriber._plda is not None
+        ):
             self._long_audio_models[cache_key] = (
                 transcriber._extractor,
                 transcriber._plda,
