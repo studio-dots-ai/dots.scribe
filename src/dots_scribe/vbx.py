@@ -1,6 +1,6 @@
 """Two-stage AHC + PLDA-VBx speaker clustering for long-audio stitching.
 
-Implements the exact two-stage clustering framework used by
+Implements a two-stage clustering framework based on
 ``pyannote/speaker-diarization-community-1``:
 
 1. Project 256-dim WeSpeaker ResNet34-LM x-vectors into the pretrained PLDA
@@ -12,13 +12,16 @@ Implements the exact two-stage clustering framework used by
    automatically prune redundant clusters (``pi > 1e-7``) and estimate global
    speaker centroids.
 
+Modified for dots.scribe to aggregate window scores per local speaker and
+support per-chunk assignment. See THIRD_PARTY_NOTICES.md for upstream notices.
+
 Third-party attribution:
 - VBx algorithm derived from BUTSpeechFIT/VBx (Apache-2.0):
   Landini et al., "Bayesian HMM clustering of x-vector sequences (VBx) in
   speaker diarization: theory, implementation and analysis on standard tasks",
   Computer Speech & Language, 2022.
-- PLDA transform & VBxClustering formulation adapted from pyannote/pyannote-audio
-  (MIT) and ``pyannote/speaker-diarization-community-1`` (CC-BY-4.0).
+- pyannote.audio VBx utilities (Apache-2.0) and clustering pipeline (MIT).
+- PLDA parameters from ``pyannote/speaker-diarization-community-1`` (CC-BY-4.0).
 """
 
 from __future__ import annotations

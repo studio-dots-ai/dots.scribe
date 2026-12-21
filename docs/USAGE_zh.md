@@ -103,9 +103,9 @@ dots.scribe 共同第一作者 [@PigeonDan1](https://github.com/PigeonDan1) 在 
 
 **身份对齐与隐私**
 
-- 只用标为单人发言的区间提取声纹。默认独立发言不足 0.5 秒时跳过声纹提取，保留未匹配的局部 ID，人数可能偏高。显式限定为一人时统一使用一个 ID。无法安全满足人数约束时会报错。
+- 只用标为单人发言的区间提取声纹。默认独立发言不足 0.5 秒时跳过声纹提取，保留未匹配的局部 ID，人数可能偏高。显式限定为一人时统一使用一个 ID。无法安全满足人数约束时会报错。仅作为上下文、最终被丢弃的局部 ID 不占输出人数名额。
 - 多块拼接会发出 `UserWarning`。同一块中同时发言的两个局部 ID 若聚到同一人，警告会提示复核，保留聚类结果。时间重叠本身不会触发拆分。
-- 分块重叠默认关闭。开启后仅对边界处同一说话人、文本相同且时间高度重合的片段做配对。措辞或分段不同仍可能漏字或重复。
+- 分块重叠默认关闭。开启后，跨越同一切点、文本一致且时间交并比至少为 80% 的片段会一对一配对。优先匹配同一全局 ID。若有一侧缺少声纹，配对仅用于选择保留哪条记录，不跨块合并身份。不同措辞、分段差异和多人同时说同一句话仍可能导致遗漏或重复。
 - 使用已获授权的录音。分块会写入临时目录，正常退出或抛出异常时自动清理。vLLM 客户端会把音频发送到指定服务，请确认服务访问权限及日志留存策略。声纹只在本地做跨块对齐。请通过安全的凭据管理工具注入 `HF_TOKEN`，避免在命令或日志中暴露令牌。
 - 离线聚类可同时指定 `--embedding-model /path/to/model.safetensors` 与 `--plda-model /path/to/plda`。完全离线运行还需使用本地 ASR 模型及后端。
 
@@ -226,7 +226,7 @@ WEBVTT
 | `--num-speakers` / `--min-speakers` / `--max-speakers` | 自动 | 可选全局说话人数约束（`--long-audio`） |
 | `--embedding-model` / `--plda-model` / `--embedding-device` | HF 默认 / `auto` | WeSpeaker ResNet34-LM 与 PLDA 路径或 HF 仓库 ID |
 
-退出码：`0` 成功 · `2` 输出不符合严格 JSON 契约 · `3` `--repeat` 输出不一致。
+正常结束返回 `0`。输出不符合严格 JSON 契约或长音频分块未完成时返回 `2`。`--repeat` 结果不一致时返回 `3`。
 
 ## `dots.scribe-serve` 启动器
 
@@ -325,7 +325,10 @@ pytest -v
 
 **FlashInfer 采样器 JIT 报错** — 启动前执行 `export VLLM_USE_FLASHINFER_SAMPLER=0`。
 
-**退出码 2** — 输出未完全满足严格 JSON 契约。用 `--format json` 查看 `raw_text` / `finish_reason`；若为 `length`，请调大 `--max-tokens`。
+**退出码 2** — 单次推理可用 `--format json` 检查 `raw_text` 和 `finish_reason`。多块拼接不会保留分块原文，聚合结果的 `raw_text` 为空。请查看标准错误中的分块序号（从 0 开始）、时间范围和原因。
+
+- 长音频分块被截断、异常结束或无法从非严格 JSON 中恢复任何片段时，SDK 抛出 `IncompleteChunkError`，CLI 不写入或覆盖结果文件。若提示 `length`，请在上下文预算内增大 `--max-tokens` 或缩短 `--chunk-duration-s`。
+- 非严格 JSON 中仍有可用片段时，SDK 发出警告并返回 `strict_json_ok=False`。CLI 保留可恢复的输出并返回 `2`。正常结束且格式合法的静音分块允许为空。
 
 **`--repeat` 退出码 3** — 多次贪心输出不一致，请确认服务使用启动器默认参数。
 

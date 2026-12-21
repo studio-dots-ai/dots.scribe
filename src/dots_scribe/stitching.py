@@ -43,8 +43,8 @@ def assign_speakers(
     labels = preferred.copy()
     missing = sorted(conflicts.keys() - labels.keys())
     message = (
-        "Long-audio speaker stitching is experimental and not recommended "
-        "when accurate speaker counts or overlapping speech matter."
+        "Long-audio speaker stitching is experimental. Brief or overlapping "
+        "turns may affect speaker counts."
     )
     if missing:
         # Without solo speech there is no acoustic basis for choosing a cluster.
@@ -54,10 +54,7 @@ def assign_speakers(
             only_id = next(iter(labels.values()), 0)
             labels.update(dict.fromkeys(missing, only_id))
         else:
-            if limit is not None and len(set(labels.values())) + len(missing) > limit:
-                raise ValueError(
-                    "Insufficient solo speech to assign speakers within the requested speaker limit."
-                )
+            # Context-only turns may be discarded. Enforce the limit on emitted IDs.
             for i, key in enumerate(missing):
                 labels[key] = next_id + i
         message += f" Insufficient solo speech for {len(missing)} local speaker ID(s)."
@@ -82,26 +79,43 @@ def _match_boundary(
     split: float,
     keep_left: list[bool],
     keep_right: list[bool],
+    unmatched: set[str],
 ) -> None:
-    # A small disagreement about the midpoint can otherwise drop both copies
-    # or keep both. Only reconcile near-identical turns, one pair at a time.
-    used: set[int] = set()
+    # Pair observations, never identities. Prefer confirmed speaker matches and
+    # only use timing for unresolved IDs. Each observation may be used once.
+    candidates = []
     for i, a in enumerate(left):
         if not a.start_s <= split <= a.end_s:
             continue
         for j, b in enumerate(right):
-            if j in used or a.speaker != b.speaker or a.text.strip() != b.text.strip():
+            if not b.start_s <= split <= b.end_s or a.text.strip() != b.text.strip():
+                continue
+            same_id = a.speaker == b.speaker
+            if (
+                not same_id
+                and a.speaker not in unmatched
+                and b.speaker not in unmatched
+            ):
                 continue
             intersection = min(a.end_s, b.end_s) - max(a.start_s, b.start_s)
             union = max(a.end_s, b.end_s) - min(a.start_s, b.start_s)
-            if intersection < 0.8 * union:
-                continue
-            used.add(j)
-            if keep_left[i] == keep_right[j]:
-                center = (a.start_s + a.end_s + b.start_s + b.end_s) / 4
-                keep_left[i] = center < split
-                keep_right[j] = not keep_left[i]
-            break
+            if intersection >= 0.8 * union:
+                candidates.append((not same_id, -intersection / union, i, j))
+
+    used_left: set[int] = set()
+    used_right: set[int] = set()
+    for _, _, i, j in sorted(candidates):
+        if i in used_left or j in used_right:
+            continue
+        used_left.add(i)
+        used_right.add(j)
+        a, b = left[i], right[j]
+        if (a.speaker in unmatched) != (b.speaker in unmatched):
+            keep_left[i] = a.speaker not in unmatched
+        else:
+            center = (a.start_s + a.end_s + b.start_s + b.end_s) / 4
+            keep_left[i] = center < split
+        keep_right[j] = not keep_left[i]
 
 
 def owned_turns(
@@ -109,6 +123,7 @@ def owned_turns(
     results: Sequence[TranscriptionResult],
     mapping: dict[Speaker, str],
     duration: float,
+    unmatched: set[str],
 ) -> list[Segment]:
     """Clip to actual chunk bounds and resolve shared boundary turns."""
     turns: list[list[Segment]] = []
@@ -133,7 +148,7 @@ def owned_turns(
             )
         if index and chunks[index - 1].end_s > chunk.start_s:
             _match_boundary(
-                turns[-2], turns[-1], chunk.keep_start_s, keep[-2], keep[-1]
+                turns[-2], turns[-1], chunk.keep_start_s, keep[-2], keep[-1], unmatched
             )
     return [
         seg

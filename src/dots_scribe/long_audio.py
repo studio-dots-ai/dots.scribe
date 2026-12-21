@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import tempfile
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,6 +49,33 @@ from dots_scribe.vbx import (
     PLDATransform,
     ahc_plda_vbx_cluster,
 )
+
+
+class IncompleteChunkError(ValueError):
+    """A chunk was truncated or contained no usable transcription."""
+
+
+def _check_chunk(
+    index: int, start: float, end: float, result: TranscriptionResult
+) -> None:
+    # Diagnostics can reach shared logs. Never interpolate backend text or paths.
+    location = f"Chunk {index} ({start:.3f}–{end:.3f} s)"
+    if result.finish_reason == "length":
+        raise IncompleteChunkError(
+            f"{location} truncated (length). Increase max_tokens or shorten chunks."
+        )
+    if result.finish_reason not in (None, "stop"):
+        raise IncompleteChunkError(f"{location} did not finish normally.")
+    if not result.strict_json_ok:
+        if not result.segments:
+            raise IncompleteChunkError(
+                f"{location} has no usable segments in non-strict JSON."
+            )
+        warnings.warn(
+            f"{location} returned non-strict JSON. Review the recovered segments.",
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 class LongAudioConfig(BaseModel):
@@ -194,7 +222,7 @@ class LongAudioConfig(BaseModel):
             or (self.max_speakers is not None and count > self.max_speakers)
         ):
             raise ValueError(
-                f"Emitted {count} speakers, incompatible with the requested speaker count."
+                f"Emitted {count} speakers, incompatible with the requested speaker limit."
             )
 
     @model_validator(mode="after")
@@ -405,13 +433,10 @@ def stitch_chunk_results(
         if any(r.elapsed_s is not None for r in chunk_results)
         else None
     )
+    for chunk, result in zip(chunks, chunk_results):
+        _check_chunk(chunk.index, chunk.start_s, chunk.end_s, result)
     strict_ok = all(r.strict_json_ok for r in chunk_results)
-    finish_reasons = [r.finish_reason for r in chunk_results if r.finish_reason]
-    finish_out = (
-        "length"
-        if "length" in finish_reasons
-        else (finish_reasons[0] if finish_reasons else None)
-    )
+    finish_out = next((r.finish_reason for r in chunk_results if r.finish_reason), None)
     model_name = next((r.model for r in chunk_results if r.model), None)
 
     if not chunks:
@@ -550,7 +575,8 @@ def stitch_chunk_results(
     mapping = assign_speakers(
         preferred, conflicts, cfg.num_speakers or cfg.max_speakers
     )
-    stitched = owned_turns(chunks, chunk_results, mapping, total_duration_s)
+    unmatched = {label for key, label in mapping.items() if key not in preferred}
+    stitched = owned_turns(chunks, chunk_results, mapping, total_duration_s, unmatched)
     canonical = _canonicalize_speakers(stitched)
     cfg.check_count(canonical)
     return TranscriptionResult(
@@ -622,6 +648,7 @@ class LongAudioTranscriber:
         # Short recordings bypass chunking and clustering completely
         if len(chunks) <= 1:
             short_result = self._transcribe_fn(Path(audio_path), **transcribe_kwargs)
+            _check_chunk(0, 0.0, duration_s, short_result)
             self.config.check_count(short_result.segments)
             return short_result
 

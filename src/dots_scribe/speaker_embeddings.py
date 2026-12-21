@@ -5,6 +5,9 @@ used by ``pyannote/wespeaker-voxceleb-resnet34-LM`` (WeSpeaker ResNet34-LM,
 256-dimensional embeddings) without requiring ``pyannote.audio`` or
 ``torchaudio`` at runtime.
 
+Modified for dots.scribe with a standalone PyTorch frontend, clean speech
+windowing and duration-based batching. See THIRD_PARTY_NOTICES.md for credits.
+
 Third-party attribution:
 - WeSpeaker ResNet34 architecture (Apache-2.0): https://github.com/wenet-e2e/wespeaker
 - Pretrained weights ``pyannote/wespeaker-voxceleb-resnet34-LM`` (CC-BY-4.0)

@@ -6,6 +6,7 @@ from dots_scribe.audio import encode_audio_to_wav_data_uri, load_audio_mono_16k
 from dots_scribe.client import DotsScribeClient
 from dots_scribe.long_audio import (
     AudioChunkWindow,
+    IncompleteChunkError,
     LongAudioConfig,
     LongAudioTranscriber,
     plan_audio_chunks,
@@ -33,6 +34,7 @@ __version__ = "0.1.0"
 __all__ = [
     "__version__",
     "AudioChunkWindow",
+    "IncompleteChunkError",
     "DEFAULT_SYSTEM_PROMPT",
     "DEFAULT_USER_PROMPT",
     "DotsScribeClient",
