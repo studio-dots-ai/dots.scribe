@@ -60,7 +60,7 @@ docker run --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
 
 ## 音频时长
 
-**默认服务下，超过 10 分钟的录音请先分块。** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) 在推理前检查解码时长（`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`）和文件大小（`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`）。客户端默认发送 16 kHz 单声道 PCM16 WAV，文件大小以转换后的音频为准。单独调大 `--max-model-len` 不会改变这两项限制。
+**默认服务单次最多解码 10 分钟。** [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) 在推理前检查解码时长（`VLLM_MAX_AUDIO_DECODE_DURATION_S=600`）和文件大小（`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=25`）。客户端默认发送 16 kHz 单声道 PCM16 WAV，文件大小以转换后的音频为准。单独调大 `--max-model-len` 不会改变这两项限制。
 
 BF16 和 FP8 的上下文上限均为 65,536 个 token（64K）。音频每秒约占 13 个 token，此外还要计入默认提示词、每两秒插入的 TM2S 时间标记和生成的 JSON。按客户端自动分配的输出预算上限 22,000 个 token 估算，**仅考虑上下文**时可容纳的音频时长如下。
 
@@ -70,6 +70,18 @@ BF16 和 FP8 的上下文上限均为 65,536 个 token（64K）。音频每秒�
 | 65,536（模型上限） | 约 48 分钟 | 43,200 + 22,000 |
 
 以上估算未考虑音频解码限制和显存。频繁换人、多人叠讲也可能提前耗尽输出预算。长录音建议从每块 5 分钟、相邻块重叠 30 秒开始。每次请求都会重新分配说话人编号，跨块对齐的实验方案见 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1)。
+
+### FP8 单次转写 20 分钟
+
+我们在 vLLM 0.32.0 上用 FP8 单次转写了一段 20 分钟的录音。启动服务时同时提高解码时长和文件大小上限，保留默认的 `--max-model-len 40960`。
+
+```bash
+VLLM_MAX_AUDIO_DECODE_DURATION_S=1200 \
+VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50 \
+dots.scribe-serve --model-name-or-path ./dots.scribe-fp8
+```
+
+20 分钟的 16 kHz 单声道 PCM16 WAV 约占 36.6 MiB。本次实测输入占 18,022 个 token，含默认提示词和 TM2S 时间标记。再预留 22,000 个输出 token，合计预算为 40,022 个 token。增加音频时长时请留意显存占用。如果转写提前结束或 `finish_reason` 为 `length`，请缩短分块。
 
 ## 转写示例
 
