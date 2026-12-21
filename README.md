@@ -123,7 +123,7 @@ result = client.transcribe("sample.wav")
 print(result.to_text())  # also: to_json(), to_rttm(), to_srt(), to_vtt()
 ```
 
-Jing Peng (彭景, [@PigeonDan1](https://github.com/PigeonDan1)), a co-first author of dots.scribe, developed the optional [long-audio speaker stitching recipe](docs/USAGE.md#hour-scale-long-audio) in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2).
+Jing Peng ([@PigeonDan1](https://github.com/PigeonDan1)), a co-first author of dots.scribe, developed the optional [long-audio speaker stitching recipe](docs/USAGE.md#hour-scale-long-audio) in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2).
 
 > [!NOTE]
 > Long-audio stitching is an experimental feature. Cross-chunk speaker alignment may introduce occasional speaker-count discrepancies, particularly for brief or overlapping utterances. For recordings within the supported context window, single-pass inference is recommended.

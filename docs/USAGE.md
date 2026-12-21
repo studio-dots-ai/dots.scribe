@@ -87,7 +87,7 @@ A runnable example is in [scripts/example_client.py](../scripts/example_client.p
 
 ## Hour-scale long audio
 
-Jing Peng (彭景, [@PigeonDan1](https://github.com/PigeonDan1)), a co-first author of dots.scribe, developed the original AHC + PLDA-VBx speaker stitching recipe and reported the tuning results in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2). The dots.scribe maintainers subsequently revised overlap handling, chunk boundaries and credential handling, and added regression tests.
+[@PigeonDan1](https://github.com/PigeonDan1), a co-first author of dots.scribe, developed the original AHC + PLDA-VBx speaker stitching recipe and reported the tuning results in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2). The dots.scribe maintainers subsequently revised overlap handling, chunk boundaries and credential handling, and added regression tests.
 
 > [!NOTE]
 > Long-audio stitching is an experimental feature. Cross-chunk speaker alignment may introduce occasional speaker-count discrepancies, particularly for brief or overlapping utterances. For recordings within the supported context window, single-pass inference is recommended.
@@ -138,7 +138,7 @@ print(result.speaker_count, len(result.segments))
 
 ### Original stitching experiments
 
-Jing Peng tuned the original recipe on 100 sessions (71.2 hours), including splits labeled Test. These historical tuning results predate the changes to overlap handling. Independent held-out evaluation of the updated implementation is pending.
+[@PigeonDan1](https://github.com/PigeonDan1) tuned the original recipe on 100 sessions (71.2 hours), including splits labeled Test. These historical tuning results predate the changes to overlap handling. Independent held-out evaluation of the updated implementation is pending.
 
 **Full meetings** used approximately 10-minute dots.scribe chunk outputs for AMI, AliMeeting and AISHELL-4.
 

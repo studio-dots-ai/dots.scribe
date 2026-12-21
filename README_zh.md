@@ -123,7 +123,7 @@ result = client.transcribe("sample.wav")
 print(result.to_text())  # 另有 to_json()、to_rttm()、to_srt()、to_vtt()
 ```
 
-dots.scribe 共同第一作者彭景（Jing Peng，[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了可选的[长音频跨块说话人拼接方案](docs/USAGE_zh.md#小时级长音频处理)（recipe）。
+dots.scribe 共同第一作者 Jing Peng（[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了可选的[长音频跨块说话人拼接方案](docs/USAGE_zh.md#小时级长音频处理)（recipe）。
 
 > [!NOTE]
 > 长音频拼接是一项实验性功能。跨块说话人对齐偶尔可能引入人数偏差，尤其是在短发言或重叠发言场景下。对于上下文窗口能够覆盖的录音，建议优先使用单次推理。

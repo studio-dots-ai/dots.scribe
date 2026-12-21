@@ -87,7 +87,7 @@ print(runtime.transcribe("sample.wav").to_json(compact=True))
 
 ## 小时级长音频处理
 
-dots.scribe 共同第一作者彭景（Jing Peng，[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了 AHC + PLDA-VBx 跨块说话人拼接的原始 recipe、实现和调参结果。dots.scribe 维护者随后改进了重叠发言、分块边界和凭据的处理，并补充了回归测试。
+dots.scribe 共同第一作者 [@PigeonDan1](https://github.com/PigeonDan1) 在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了 AHC + PLDA-VBx 跨块说话人拼接的原始 recipe、实现和调参结果。dots.scribe 维护者随后改进了重叠发言、分块边界和凭据的处理，并补充了回归测试。
 
 > [!NOTE]
 > 长音频拼接是一项实验性功能。跨块说话人对齐偶尔可能引入人数偏差，尤其是在短发言或重叠发言场景下。对于上下文窗口能够覆盖的录音，建议优先使用单次推理。
@@ -138,7 +138,7 @@ print(result.speaker_count, len(result.segments))
 
 ### 原始拼接实验
 
-彭景使用 100 场录音（71.2 小时）调参，包含标为 Test 的数据。下列结果来自修复前的实现，仅供了解调参过程。更新后的代码尚待独立留出集验证。
+[@PigeonDan1](https://github.com/PigeonDan1) 使用 100 场录音（71.2 小时）调参，包含标为 Test 的数据。下列结果来自修复前的实现，仅供了解调参过程。更新后的代码尚待独立留出集验证。
 
 **会议整场结果**。AMI、AliMeeting 和 AISHELL-4 使用约 10 分钟的 dots.scribe 分块输出。
 
