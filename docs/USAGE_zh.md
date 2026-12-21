@@ -87,21 +87,33 @@ print(runtime.transcribe("sample.wav").to_json(compact=True))
 
 ## 小时级长音频处理
 
-单次推理在 40K–64K 上下文内支持最长约 30 分钟音频。针对数小时级别的长录音（会议、播客、电话会、访谈等），可开启内置的 `--long-audio` 流水线（或 Python 侧调用 `transcribe_long()`）：
+dots.scribe 共同第一作者彭景（Jing Peng，[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了 AHC + PLDA-VBx 跨块说话人拼接的原始 recipe、实现和调参结果。dots.scribe 维护者随后改进了重叠发言、分块边界和凭据的处理，并补充了回归测试。
 
-1. **停顿感知分块**：时长不超过 `chunk_duration_s + min_tail_chunk_s`（默认 `600 s + 60 s`）的音频直接走单通推理，零额外开销；更长音频在目标切分点附近 `±15 s` 范围内搜索低能量停顿，按约 10 分钟一块切分，尽量避免截断词语。
+> [!WARNING]
+> `--long-audio` 和 `transcribe_long()` 的跨块拼接仅供实验。如果需要准确统计人数或区分重叠发言，不建议使用这套流程。单次推理能覆盖整段录音时，优先使用单次推理。
+
+跨块拼接的处理步骤如下。
+
+1. **停顿感知分块**：时长不超过 `chunk_duration_s + min_tail_chunk_s`（默认 `600 s + 60 s`）的音频直接走单通推理；更长音频在目标切分点附近 `±15 s` 范围内搜索低能量停顿，按约 10 分钟一块切分，尽量避免截断词语。
 2. **分块端到端转写与日志**：每块仍由 `dots.scribe` 完成端到端转写、重叠语音保留与局部说话人区分（连接 vLLM 服务时可通过 `--chunk-workers` 并发请求多块）。
 3. **非重叠纯净声纹提取**：自动剔除块内多人叠讲时段，使用纯 PyTorch 实现的 **WeSpeaker ResNet34-LM**（`pyannote/wespeaker-voxceleb-resnet34-LM`，256 维）按 5 秒子窗（步长 `2.5 s`）提取说话人声纹向量，无需安装 `pyannote.audio` 或 `torchaudio`。
 4. **两阶段 AHC + PLDA-VBx 全局聚类**：声纹经 `pyannote/speaker-diarization-community-1` 预训练 PLDA 投影后，先通过质心法欧氏距离 AHC（`ahc_threshold=0.65`）获得初始簇，再用 VBx 变分贝叶斯聚类（`vbx_fa=0.22, vbx_fb=0.8, vbx_max_iters=20`）自动收敛出全局说话人数与全局说话人身份（按首次发声顺序统一编号为 `speaker_0, speaker_1, ...`）。
 
 > **预训练聚类权重说明**：`pyannote/wespeaker-voxceleb-resnet34-LM` 为开放下载（CC-BY-4.0）；`pyannote/speaker-diarization-community-1` 的 PLDA 参数（`plda/xvec_transform.npz` 与 `plda/plda.npz`）为 Hugging Face 授权协议模型（CC-BY-4.0），需在 HF 页面同意条款后设置 `HF_TOKEN`，或通过 `--plda-model /path/to/plda` 指向本地目录离线加载。
 
+**身份对齐与隐私**
+
+- 只用标为单人发言的区间提取声纹。默认独立发言不足 0.5 秒时跳过声纹提取，保留未匹配的局部 ID，人数可能偏高。显式限定为一人时统一使用一个 ID。无法安全满足人数约束时会报错。
+- 多块拼接会发出 `UserWarning`。同一块中同时发言的两个局部 ID 若聚到同一人，警告会提示复核，保留聚类结果。时间重叠本身不会触发拆分。
+- 分块重叠默认关闭。开启后仅对边界处同一说话人、文本相同且时间高度重合的片段做配对。措辞或分段不同仍可能漏字或重复。
+- 使用已获授权的录音。分块会写入临时目录，正常退出或抛出异常时自动清理。vLLM 客户端会把音频发送到指定服务，请确认服务访问权限及日志留存策略。声纹只在本地做跨块对齐。请通过安全的凭据管理工具注入 `HF_TOKEN`，避免在命令或日志中暴露令牌。
+- 离线聚类可同时指定 `--embedding-model /path/to/model.safetensors` 与 `--plda-model /path/to/plda`。完全离线运行还需使用本地 ASR 模型及后端。
+
 ```bash
 # 安装可选长音频聚类依赖（纯 PyTorch + SciPy + huggingface-hub）
 pip install -e ".[long-audio]"
 
 # 连接 vLLM 服务转写 2 小时会议录音（4 并发分块推理）
-export HF_TOKEN=hf_...
 dots.scribe --server http://127.0.0.1:8000 \
   --audio two_hour_meeting.wav \
   --long-audio \
@@ -124,13 +136,22 @@ result = client.transcribe_long("two_hour_meeting.wav", long_audio_config=cfg)
 print(result.speaker_count, len(result.segments))
 ```
 
-默认参数在 **100 场开源完整录音（共 71.2 小时）** 上完成中英双语调优与复核，覆盖真实 `dots.scribe` ~10 分钟分块整会拼接（`AMI`、`AliMeeting`、`AISHELL-4`，12.5–47.8 分钟）以及小时级多人电话会（`Earnings21`，18.3–95.6 分钟，2–20 人）：
+### 原始拼接实验
 
-| 评测集（整场拼接评测） | 未拼接直接串联（`DER@0.25s↓`） | 社区默认参数（`0.60 / 0.07 / 0.80`） | **调优后默认参数（`0.65 / 0.22 / 0.80`）** | 理想拼接上限（Oracle） |
+彭景使用 100 场录音（71.2 小时）调参，包含标为 Test 的数据。下列结果来自修复前的实现，仅供了解调参过程。更新后的代码尚待独立留出集验证。
+
+**会议整场结果**。AMI、AliMeeting 和 AISHELL-4 使用约 10 分钟的 dots.scribe 分块输出。
+
+| 评测集（整场拼接评测） | 未拼接直接串联（`DER@0.25s↓`） | 社区默认参数（`0.60 / 0.07 / 0.80`） | **原始调优参数（`0.65 / 0.22 / 0.80`）** | 理想拼接上限（Oracle） |
 |---|---:|---:|---:|---:|
 | **AMI Test**（EN，16 场，12.5–47.8 分钟） | 55.06% | 9.07%（cpWER 12.35%） | **9.07%**（cpWER 12.31%，tcp@5s 12.93%，MAE 0.31） | 8.98%（cpWER 12.13%） |
 | **AliMeeting Test**（ZH，20 场，29.4–34.8 分钟） | 63.05% | 19.36%（cpCER 40.56%） | **5.47%**（cpCER 16.67%，tcp@5s 16.91%，MAE 0.05） | 4.57%（cpCER 15.07%） |
 | **AISHELL-4 Test**（ZH，20 场，36.3–39.6 分钟） | 46.80% | 25.95%（cpCER 49.73%） | **5.73%**（cpCER 15.52%，tcp@5s 16.04%，MAE 0.40） | 4.34%（cpCER 13.37%） |
+
+**Earnings21 仅评估拼接误差（stitching DER）**。最长通话 95.6 分钟。下表未衡量端到端说话人分离误差。≥60 分钟的 16 场已包含在全量 44 场内。
+
+| 评测集（整场拼接评测） | 未拼接直接串联（`Stitching DER@0.25s↓`） | 社区默认参数（`0.60 / 0.07 / 0.80`） | **原始调优参数（`0.65 / 0.22 / 0.80`）** | 理想拼接上限（Oracle） |
+|---|---:|---:|---:|---:|
 | **Earnings21 全量**（EN，44 场，18.3–95.6 分钟，2–20 人） | 55.23% | 8.30%（MAE 3.11） | **2.32%**（人数准确率 63.6%，MAE 0.41） | 0.00% |
 | **Earnings21 ≥ 60 分钟**（EN，16 场，60.0–95.6 分钟） | — | 8.91%（MAE 5.31） | **1.92%**（人数准确率 62.5%，MAE 0.50） | 0.00% |
 
@@ -308,12 +329,12 @@ pytest -v
 
 **`--repeat` 退出码 3** — 多次贪心输出不一致，请确认服务使用启动器默认参数。
 
-**单条音频最长多长** — 单次请求最长支持约 30 分钟（`--max-model-len 40960`）；更长或数小时录音可直接传入 `--long-audio`（或调用 `transcribe_long()`），按停顿分块并通过 WeSpeaker ResNet34-LM + AHC/PLDA-VBx 自动对齐全局说话人。
+**单条音频最长多长** — 单次请求支持约 30 分钟（`--max-model-len 40960`）。更长录音请先阅读[跨块拼接的风险](#小时级长音频处理)。
 
 **`--backend hf` 报错 "requires optional HF dependencies"** — 请安装 Transformers 方案：`pip install -e ".[hf]" -c constraints/recommended.txt`。
 
 ## 局限性
 
-- **单通与小时级长音频**：单通推理面向约 30 分钟以内录音；数小时长音频通过 `--long-audio` 分块与跨块声纹聚类实现，对全片发言总时长极短（<1 秒）或强混响远场说话人，跨块处仍偶有误拆或误并可能。
+- **跨块拼接**可能把同一个人拆成多人，也可能将同时发言的不同人合并。发言很短或混响很强时，尤其需要人工复核。
 - **极端声学场景**：强背景噪声、严重削波，或多位音色相近的说话人同时抢话时，仍可能出现说话人混淆或极短插话漏检。
 - **隐私与授权**：转写包含个人信息的录音前，请确保已获得合法授权及相关人员同意。

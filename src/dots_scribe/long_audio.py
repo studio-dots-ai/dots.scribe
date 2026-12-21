@@ -9,6 +9,7 @@ across all chunks via two-stage AHC + PLDA-VBx clustering.
 
 from __future__ import annotations
 
+import os
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +19,14 @@ from typing import Any, Callable, Sequence
 
 import numpy as np
 import soundfile as sf
-from pydantic import BaseModel, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    model_validator,
+)
 
 from dots_scribe.audio import TARGET_SAMPLE_RATE, load_audio_mono_16k
 from dots_scribe.schema import Segment, TranscriptionResult
@@ -27,7 +35,12 @@ from dots_scribe.speaker_embeddings import (
     WeSpeakerResNet34Extractor,
     collect_speaker_audio_windows,
     extract_non_overlapping_intervals,
-    merge_intervals,
+)
+from dots_scribe.stitching import (
+    Speaker,
+    assign_speakers,
+    concurrent_speakers,
+    owned_turns,
 )
 from dots_scribe.vbx import (
     DEFAULT_PLDA_REPO,
@@ -39,6 +52,8 @@ from dots_scribe.vbx import (
 
 class LongAudioConfig(BaseModel):
     """Configuration for hour-scale chunked inference and VBx speaker stitching."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     # Chunking parameters
     chunk_duration_s: float = Field(
@@ -102,7 +117,7 @@ class LongAudioConfig(BaseModel):
     min_speech_s: float = Field(
         0.5,
         ge=0.0,
-        description="Minimum solo non-overlapping speech (s) before falling back to all speaker speech.",
+        description="Minimum solo speech (s) for a reliable embedding. Never use mixed speech.",
     )
     max_windows_per_speaker: int = Field(
         24,
@@ -152,8 +167,35 @@ class LongAudioConfig(BaseModel):
     num_speakers: int | None = Field(default=None, ge=1)
     min_speakers: int | None = Field(default=None, ge=1)
     max_speakers: int | None = Field(default=None, ge=1)
-    hf_token: str | None = Field(default=None)
+    hf_token: SecretStr | None = Field(default=None, repr=False, exclude=True)
     cache_dir: str | None = Field(default=None)
+
+    def model_cache_key(self) -> tuple[str | None, ...] | None:
+        # Do not retain credentials in keys or reuse models across supplied tokens.
+        if self.hf_token is not None or os.environ.get("HF_TOKEN"):
+            return None
+        return (
+            self.embedding_model,
+            self.plda_model,
+            self.plda_subfolder,
+            self.embedding_device,
+            self.cache_dir,
+        )
+
+    def _hub_token(self) -> str | None:
+        return self.hf_token.get_secret_value() if self.hf_token else None
+
+    def check_count(self, segments: Sequence[Segment]) -> None:
+        # Validate emitted IDs after fallback, clipping and boundary ownership.
+        count = len({segment.speaker for segment in segments})
+        if (
+            (self.num_speakers is not None and count != self.num_speakers)
+            or (self.min_speakers is not None and count < self.min_speakers)
+            or (self.max_speakers is not None and count > self.max_speakers)
+        ):
+            raise ValueError(
+                f"Emitted {count} speakers, incompatible with the requested speaker count."
+            )
 
     @model_validator(mode="after")
     def _validate_bounds(self) -> LongAudioConfig:
@@ -167,12 +209,28 @@ class LongAudioConfig(BaseModel):
             and self.min_speakers > self.max_speakers
         ):
             raise ValueError("min_speakers must be <= max_speakers.")
+        if self.num_speakers is not None and (
+            (self.min_speakers and self.num_speakers < self.min_speakers)
+            or (self.max_speakers and self.num_speakers > self.max_speakers)
+        ):
+            raise ValueError("num_speakers must respect min_speakers and max_speakers.")
         if self.assignment_mode not in ("centroid_cosine", "vbx_posterior"):
             raise ValueError(
                 f"Unsupported assignment_mode {self.assignment_mode!r}; "
                 "use 'centroid_cosine' or 'vbx_posterior'."
             )
         return self
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _redact_errors(cls, data: Any, handler: Any) -> LongAudioConfig:
+        # Pydantic's hide_input_in_errors only protects str(exc), not exc.json().
+        try:
+            return handler(data)
+        except ValidationError as exc:
+            raise ValidationError.from_exception_data(
+                cls.__name__, exc.errors(include_input=False), hide_input=True
+            ) from None
 
 
 @dataclass(frozen=True)
@@ -357,6 +415,7 @@ def stitch_chunk_results(
     model_name = next((r.model for r in chunk_results if r.model), None)
 
     if not chunks:
+        cfg.check_count([])
         return TranscriptionResult(
             speaker_count=0,
             segments=[],
@@ -374,7 +433,11 @@ def stitch_chunk_results(
             Segment(
                 speaker=seg.speaker,
                 start_s=max(0.0, round(seg.start_s + chunks[0].start_s, 2)),
-                end_s=min(total_duration_s, round(seg.end_s + chunks[0].start_s, 2))
+                end_s=min(
+                    chunks[0].end_s,
+                    total_duration_s,
+                    round(seg.end_s + chunks[0].start_s, 2),
+                )
                 if total_duration_s > 0
                 else round(seg.end_s + chunks[0].start_s, 2),
                 text=seg.text,
@@ -383,6 +446,7 @@ def stitch_chunk_results(
             if seg.end_s > seg.start_s
         ]
         canonical = _canonicalize_speakers([s for s in shifted if s.end_s > s.start_s])
+        cfg.check_count(canonical)
         return TranscriptionResult(
             speaker_count=len({s.speaker for s in canonical}),
             segments=canonical,
@@ -399,7 +463,7 @@ def stitch_chunk_results(
     entity_chunk_ids: list[int] = []
     all_windows: list[np.ndarray] = []
     window_entity_ids: list[int] = []
-    missing_entities: list[tuple[int, str]] = []
+    conflicts: dict[Speaker, set[Speaker]] = {}
 
     for chunk, res in zip(chunks, chunk_results):
         c_start_sample = max(0, int(round(chunk.start_s * sample_rate)))
@@ -417,26 +481,23 @@ def stitch_chunk_results(
         if not speaker_spans:
             continue
 
+        conflicts.update(concurrent_speakers(chunk.index, speaker_spans))
         solo_spans = extract_non_overlapping_intervals(speaker_spans)
         for local_spk in sorted(speaker_spans.keys()):
             pure = solo_spans.get(local_spk, [])
             pure_dur = sum(et - st for st, et in pure)
-            chosen_spans = (
-                pure
-                if pure_dur >= cfg.min_speech_s
-                else merge_intervals(speaker_spans[local_spk])
-            )
+            if pure_dur < cfg.min_speech_s:
+                continue
 
             windows = collect_speaker_audio_windows(
                 chunk_wav,
                 sample_rate,
-                chosen_spans,
+                pure,
                 window_s=cfg.embedding_window_s,
                 step_s=cfg.embedding_step_s,
                 max_windows=cfg.max_windows_per_speaker,
             )
             if not windows:
-                missing_entities.append((chunk.index, local_spk))
                 continue
 
             eid = len(entity_keys)
@@ -447,18 +508,18 @@ def stitch_chunk_results(
                 window_entity_ids.append(eid)
 
     # Extract WeSpeaker ResNet34-LM x-vectors and run two-stage AHC + PLDA-VBx
-    mapping: dict[tuple[int, str], str] = {}
+    preferred: dict[Speaker, int] = {}
     if all_windows:
         emb_extractor = extractor or WeSpeakerResNet34Extractor(
             cfg.embedding_model,
             device=cfg.embedding_device,
-            hf_token=cfg.hf_token,
+            hf_token=cfg._hub_token(),
             cache_dir=cfg.cache_dir,
         )
         plda_tf = plda or PLDATransform.from_pretrained(
             cfg.plda_model,
             subfolder=cfg.plda_subfolder,
-            hf_token=cfg.hf_token,
+            hf_token=cfg._hub_token(),
             cache_dir=cfg.cache_dir,
         )
         raw_embeddings = emb_extractor.extract_waveforms(
@@ -484,45 +545,14 @@ def stitch_chunk_results(
             assignment_mode=cfg.assignment_mode,
         )
         for eid, key in enumerate(entity_keys):
-            mapping[key] = f"global_{int(cluster_res.entity_labels[eid])}"
+            preferred[key] = int(cluster_res.entity_labels[eid])
 
-    # Fallback labels for ultra-short (<0.1s) speakers that yielded no valid windows
-    next_fallback = 0
-    for key in missing_entities:
-        mapping[key] = f"fallback_{next_fallback}"
-        next_fallback += 1
-
-    # Reconstruct global timeline and deduplicate any chunk-overlap boundary region
-    stitched: list[Segment] = []
-    num_chunks = len(chunks)
-    for chunk, res in zip(chunks, chunk_results):
-        is_first = chunk.index == 0
-        is_last = chunk.index == num_chunks - 1
-        for seg in res.segments:
-            g_start = max(0.0, seg.start_s + chunk.start_s)
-            g_end = (
-                min(total_duration_s, seg.end_s + chunk.start_s)
-                if total_duration_s > 0
-                else seg.end_s + chunk.start_s
-            )
-            if g_end <= g_start:
-                continue
-            mid = 0.5 * (g_start + g_end)
-            in_left = is_first or (mid >= chunk.keep_start_s)
-            in_right = is_last or (mid < chunk.keep_end_s)
-            if not (in_left and in_right):
-                continue
-            global_spk = mapping.get((chunk.index, seg.speaker), seg.speaker)
-            stitched.append(
-                Segment(
-                    speaker=global_spk,
-                    start_s=round(g_start, 2),
-                    end_s=round(g_end, 2),
-                    text=seg.text,
-                )
-            )
-
-    canonical = _canonicalize_speakers([s for s in stitched if s.end_s > s.start_s])
+    mapping = assign_speakers(
+        preferred, conflicts, cfg.num_speakers or cfg.max_speakers
+    )
+    stitched = owned_turns(chunks, chunk_results, mapping, total_duration_s)
+    canonical = _canonicalize_speakers(stitched)
+    cfg.check_count(canonical)
     return TranscriptionResult(
         speaker_count=len({s.speaker for s in canonical}),
         segments=canonical,
@@ -554,18 +584,18 @@ class LongAudioTranscriber:
     def _ensure_clustering_models(
         self,
     ) -> tuple[WeSpeakerResNet34Extractor, PLDATransform]:
-        if self._extractor is None:
-            self._extractor = WeSpeakerResNet34Extractor(
-                self.config.embedding_model,
-                device=self.config.embedding_device,
-                hf_token=self.config.hf_token,
-                cache_dir=self.config.cache_dir,
-            )
         if self._plda is None:
             self._plda = PLDATransform.from_pretrained(
                 self.config.plda_model,
                 subfolder=self.config.plda_subfolder,
-                hf_token=self.config.hf_token,
+                hf_token=self.config._hub_token(),
+                cache_dir=self.config.cache_dir,
+            )
+        if self._extractor is None:
+            self._extractor = WeSpeakerResNet34Extractor(
+                self.config.embedding_model,
+                device=self.config.embedding_device,
+                hf_token=self.config._hub_token(),
                 cache_dir=self.config.cache_dir,
             )
         return self._extractor, self._plda
@@ -591,8 +621,12 @@ class LongAudioTranscriber:
 
         # Short recordings bypass chunking and clustering completely
         if len(chunks) <= 1:
-            return self._transcribe_fn(Path(audio_path), **transcribe_kwargs)
+            short_result = self._transcribe_fn(Path(audio_path), **transcribe_kwargs)
+            self.config.check_count(short_result.segments)
+            return short_result
 
+        # Check gated files and optional dependencies before any ASR request.
+        extractor, plda = self._ensure_clustering_models()
         with tempfile.TemporaryDirectory(prefix="dots_scribe_chunks_") as tmp_dir:
             chunk_paths: list[Path] = []
             for chunk in chunks:
@@ -615,7 +649,6 @@ class LongAudioTranscriber:
                     self._transcribe_fn(p, **transcribe_kwargs) for p in chunk_paths
                 ]
 
-        extractor, plda = self._ensure_clustering_models()
         result = stitch_chunk_results(
             wav,
             sr,

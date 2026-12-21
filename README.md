@@ -32,7 +32,6 @@
 
 - 🎙️ **High-recall overlapping speech detection**: captures concurrent speakers as separate, time-overlapping segments rather than swallowing cross-talk (**91.90%** sustained overlap recall on CHiME-8 NOTSOFAR-1; **84.57%** across 6 meeting splits), covering Chinese, English, Cantonese, and code-switching in one pass.
 - ⏱️ **TM2S temporal grounding**: plain-text second anchors inside the audio token span give dense time references across long windows.
-- 🧭 **Hour-scale long-audio support**: opt-in `--long-audio` pipeline splits multi-hour recordings on low-energy pauses and links speakers globally across chunks via WeSpeaker ResNet34-LM + two-stage AHC / PLDA-VBx clustering.
 - 🧾 **Strict JSON, many formats**: a validated `{speaker_count, segments[]}` contract with built-in `RTTM`, `SRT`, and `VTT` exporters.
 - 🚀 **Unified serving**: BF16 and FP8 use the same vLLM `0.32.0` launcher with TM2S; a standalone Transformers backend is optional.
 
@@ -109,10 +108,11 @@ dots.scribe-serve --model-name-or-path ./dots.scribe-bf16
 
 In a second terminal, activate the same environment and replace `sample.wav` with your audio file. The client uses the training prompts and greedy decoding by default.
 
+Only send audio to a server authorized to process it.
+
 ```bash
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav                          # strict JSON
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --format srt -o out.srt  # subtitles
-dots.scribe --server http://127.0.0.1:8000 --audio two_hour_meeting.wav --long-audio   # multi-hour audio
 ```
 
 ```python
@@ -120,12 +120,13 @@ from dots_scribe import DotsScribeClient
 
 client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
 result = client.transcribe("sample.wav")
-# For 30 min to multi-hour recordings (`pip install -e ".[long-audio]"`):
-# result = client.transcribe_long("two_hour_meeting.wav")
 print(result.to_text())  # also: to_json(), to_rttm(), to_srt(), to_vtt()
 ```
 
-Multi-hour chunking and global speaker clustering details: see [Hour-scale long audio](docs/USAGE.md#hour-scale-long-audio).
+Jing Peng (彭景, [@PigeonDan1](https://github.com/PigeonDan1)), a co-first author of dots.scribe, developed the optional [long-audio speaker stitching recipe](docs/USAGE.md#hour-scale-long-audio) in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2).
+
+> [!WARNING]
+> `--long-audio` is experimental. It can overcount speakers or merge voices that overlap. We do not recommend it when speaker counts or overlap accuracy matter.
 
 No GPU server? Run locally with Hugging Face Transformers (`python -m pip install ".[hf]" -c constraints/recommended.txt`):
 

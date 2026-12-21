@@ -32,7 +32,6 @@
 
 - 🎙️ **高召回重叠语音检出**：面对真实会议中的插话与叠讲，为同时发言的说话人输出独立且时间重叠的片段（**CHiME-8 NOTSOFAR-1** 持续重叠召回率 **91.90%**；6 个会议集 **84.57%**），单次推理覆盖中、英、粤语与语码转换。
 - ⏱️ **TM2S 时间锚定**：在音频 token 序列内交错插入整秒文本锚点，为长音频提供密集时间参照。
-- 🧭 **小时级长音频支持**：通过 `--long-audio` 自动在低能量停顿处切分多小时录音，并结合 WeSpeaker ResNet34-LM 与两阶段 AHC + PLDA-VBx 聚类实现全局说话人对齐。
 - 🧾 **严格 JSON，多格式导出**：经校验的 `{speaker_count, segments[]}` 契约，内置 `RTTM`、`SRT`、`VTT` 导出。
 - 🚀 **统一推理服务**：BF16 和 FP8 共用 vLLM `0.32.0` 启动器和 TM2S 插件，也支持可选的 Transformers 本地推理。
 
@@ -109,10 +108,11 @@ dots.scribe-serve --model-name-or-path ./dots.scribe-bf16
 
 在第二个终端激活同一环境，将 `sample.wav` 替换为你的音频文件。客户端默认使用训练原版提示词和贪心解码。
 
+仅向获准处理该录音的服务发送音频。
+
 ```bash
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav                          # 严格 JSON
 dots.scribe --server http://127.0.0.1:8000 --audio sample.wav --format srt -o out.srt  # 字幕
-dots.scribe --server http://127.0.0.1:8000 --audio two_hour_meeting.wav --long-audio   # 多小时长音频
 ```
 
 ```python
@@ -120,12 +120,13 @@ from dots_scribe import DotsScribeClient
 
 client = DotsScribeClient(base_url="http://127.0.0.1:8000", model="dots-scribe")
 result = client.transcribe("sample.wav")
-# 30 分钟至数小时长音频（需安装 `pip install -e ".[long-audio]"`）：
-# result = client.transcribe_long("two_hour_meeting.wav")
 print(result.to_text())  # 另有 to_json()、to_rttm()、to_srt()、to_vtt()
 ```
 
-多小时分块与跨块全局说话人聚类详情见 [小时级长音频处理](docs/USAGE_zh.md#小时级长音频处理)。
+dots.scribe 共同第一作者彭景（Jing Peng，[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了可选的[长音频跨块说话人拼接方案](docs/USAGE_zh.md#小时级长音频处理)（recipe）。
+
+> [!WARNING]
+> `--long-audio` 仅供实验。它可能多算人数，也可能把同时发言的两人合并。对人数或重叠发言有准确性要求时，不建议使用。
 
 不想起 GPU 服务？可用 Hugging Face Transformers 本地推理（`python -m pip install ".[hf]" -c constraints/recommended.txt`）：
 

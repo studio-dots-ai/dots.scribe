@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import pickle
 from pathlib import Path
 
@@ -21,8 +20,7 @@ from dots_scribe.long_audio import (
 )
 from dots_scribe.schema import Segment, TranscriptionResult
 from dots_scribe.speaker_embeddings import (
-    _DummyMetadataObject,
-    _RestrictedUnpickler,
+    _load_wespeaker_state_dict,
     collect_speaker_audio_windows,
     extract_non_overlapping_intervals,
 )
@@ -61,26 +59,12 @@ def test_collect_speaker_audio_windows_modes() -> None:
     assert len(pooled[0]) == sr * 4
 
 
-def test_restricted_unpickler_blocks_arbitrary_globals() -> None:
-    # Build a malicious pickle referencing os.system (never executed during dumps)
-    class _Evil:
-        def __reduce__(self):
-            import os
-
-            return (os.system, ("echo blocked",))
-
-    payload = pickle.dumps(_Evil())
-    with pytest.raises(
-        pickle.UnpicklingError, match="Blocked disallowed pickle global"
-    ):
-        _RestrictedUnpickler(io.BytesIO(payload)).load()
-
-    # Verify allowlisted pyannote.* metadata resolves cleanly to an inert stub
-    unpickler = _RestrictedUnpickler(io.BytesIO(b""))
-    assert (
-        unpickler.find_class("pyannote.audio.core.task", "Specifications")
-        is _DummyMetadataObject
-    )
+def test_weights_only_rejects_unrecognized_metadata(tmp_path: Path) -> None:
+    torch = pytest.importorskip("torch")
+    path = tmp_path / "unknown.pt"
+    torch.save({"state_dict": {}, "metadata": Path("unused")}, path)
+    with pytest.raises(pickle.UnpicklingError):
+        _load_wespeaker_state_dict(path)
 
 
 def test_plan_audio_chunks_short_bypass_and_pause_alignment() -> None:
@@ -244,15 +228,16 @@ def test_stitch_chunk_results_aligns_permuted_speakers_and_deduplicates_overlap(
         embedding_window_s=2.0,
         embedding_step_s=1.0,
     )
-    merged = stitch_chunk_results(
-        wav,
-        sr,
-        chunks,
-        [chunk0_res, chunk1_res],
-        config=cfg,
-        extractor=_FakeToneExtractor(),
-        plda=plda,
-    )
+    with pytest.warns(UserWarning, match="experimental"):
+        merged = stitch_chunk_results(
+            wav,
+            sr,
+            chunks,
+            [chunk0_res, chunk1_res],
+            config=cfg,
+            extractor=_FakeToneExtractor(),
+            plda=plda,
+        )
 
     assert merged.speaker_count == 3
     assert merged.strict_json_ok is True
@@ -417,7 +402,8 @@ def test_long_audio_transcriber_multi_chunk_parallel_execution(tmp_path: Path) -
         extractor=_FakeToneExtractor(),
         plda=plda,
     )
-    res = transcriber.transcribe(wav_path)
+    with pytest.warns(UserWarning, match="experimental"):
+        res = transcriber.transcribe(wav_path)
     assert res.speaker_count == 2
     assert res.strict_json_ok is True
     assert res.duration_s == pytest.approx(130.0, abs=0.05)
