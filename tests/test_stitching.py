@@ -127,7 +127,7 @@ def test_conflicts_preserve_all_cluster_ids_and_warn_without_identifiers(capsys)
 
     a, b, c, d = [(0, f"private_{i}") for i in range(4)]
     preferred = {a: 0, b: 0, c: 1, d: 1}
-    with pytest.warns(UserWarning, match="not recommended") as caught:
+    with pytest.warns(UserWarning, match="may affect speaker counts") as caught:
         mapping = assign_speakers(preferred, {a: {b}, b: {a}, c: {d}, d: {c}}, limit=2)
     assert mapping == {a: "global_0", b: "global_0", c: "global_1", d: "global_1"}
     assert len(caught) == 1
@@ -148,7 +148,10 @@ def test_single_chunk_bypasses_stitching_warning():
 
 
 def test_missing_evidence_does_not_force_an_arbitrary_match():
-    with pytest.raises(ValueError, match="speaker limit"):
+    with (
+        pytest.warns(UserWarning, match="Insufficient solo speech"),
+        pytest.raises(ValueError, match="speaker limit"),
+    ):
         stitch(
             result((0, 1, 2, "a"), (1, 1, 2, "b"), (2, 1, 2, "c")),
             result(),
@@ -279,3 +282,55 @@ def test_backend_error_cleans_chunk_files(tmp_path):
         pipeline.transcribe(recording)
     assert files and not files[0].parent.exists()
     assert recording.exists()
+
+
+@pytest.mark.parametrize("shift", [0, 0.01, -0.01])
+@pytest.mark.parametrize("voices", [1, 2])
+def test_short_boundary_turns_keep_one_copy_per_voice(shift, voices):
+    extractor = ConstantExtractor()
+    left = result(*[(i, 59.8 + shift, 60.2 + shift, "yes") for i in range(voices)])
+    right = result(*[(i + 2, 1.8 - shift, 2.2 - shift, "yes") for i in range(voices)])
+    with pytest.warns(UserWarning, match="Insufficient solo speech"):
+        out = stitch(left, right, overlap=4, extractor=extractor, max_speakers=2)
+    assert not extractor.windows
+    assert len(out.segments) == out.speaker_count == voices
+    assert all(s.text == "yes" for s in out.segments)
+
+
+def test_speaker_limit_counts_only_retained_turns():
+    with pytest.warns(UserWarning, match="Insufficient solo speech"):
+        out = stitch(
+            result((0, 2, 2.2, "left"), (1, 60.5, 60.7, "context")),
+            result((0, 5, 5.2, "right")),
+            overlap=4,
+            max_speakers=2,
+        )
+    assert out.speaker_count == 2
+    assert [s.text for s in out.segments] == ["left", "right"]
+
+
+def test_boundary_prefers_supported_voice_without_assigning_other_turns():
+    pytest.importorskip("scipy")
+    with pytest.warns(UserWarning, match="Insufficient solo speech"):
+        out = stitch(
+            result((0, 55, 57, "anchor"), (0, 59.81, 60.21, "yes")),
+            result((1, 1.79, 2.19, "yes"), (1, 4, 4.06, "other")),
+            overlap=4,
+        )
+    anchor, word, other = out.segments
+    assert word.speaker == anchor.speaker != other.speaker
+    assert word.start_s == pytest.approx(59.81)
+
+
+def test_different_supported_voices_are_not_deduplicated():
+    from dots_scribe.stitching import owned_turns
+
+    windows = [AudioChunkWindow(0, 0, 62, 0, 60), AudioChunkWindow(1, 58, 120, 60, 120)]
+    turns = owned_turns(
+        windows,
+        [result((0, 59.79, 60.19, "yes")), result((1, 1.81, 2.21, "yes"))],
+        {(0, "speaker_0"): "global_0", (1, "speaker_1"): "global_1"},
+        120,
+        set(),
+    )
+    assert [s.speaker for s in turns] == ["global_0", "global_1"]

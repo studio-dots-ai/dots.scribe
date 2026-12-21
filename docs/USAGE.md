@@ -103,9 +103,9 @@ The experimental pipeline runs in four stages.
 
 **Speaker identity and privacy**
 
-- Embeddings use only intervals labeled as solo speech. By default, speakers with less than 0.5 s of solo speech get no embedding. Unmatched local IDs stay separate and may inflate the count. An explicit one-speaker limit assigns a single ID. Unsatisfiable count constraints raise an error.
+- Embeddings use only intervals labeled as solo speech. By default, speakers with less than 0.5 s of solo speech get no embedding. Unmatched local IDs stay separate and may inflate the count. An explicit one-speaker limit assigns a single ID. Unsatisfiable count constraints raise an error. Context-only IDs discarded at a boundary do not count toward the output limit.
 - Multi-chunk stitching emits a `UserWarning`. If simultaneous speakers in a chunk share a global ID, the warning flags the attribution for review. The cluster assignment is preserved. Overlap alone never splits a cluster.
-- Chunk overlap defaults to zero. When enabled, reconciliation pairs matching text from the same speaker with strongly overlapping timestamps at a boundary. Different wording or segmentation can still cause omissions or duplicates.
+- Chunk overlap defaults to zero. With overlap enabled, turns spanning the same boundary can be paired one-to-one if their text matches and their time intervals have at least 80% intersection over union. Matching global IDs take priority. If either side lacks an embedding, the pair selects a copy to keep without linking speaker identities. Wording changes, different segmentation and simultaneous identical words can still cause omissions or duplicates.
 - Use authorized recordings. Chunks are written to a temporary directory and cleaned up on return or exception. The vLLM client sends audio to the configured server. Check its access and retention policies. Speaker embeddings stay local to the stitching process. Supply credentials through a secret manager and keep them out of command history and logs.
 - For offline clustering, specify both `--embedding-model /path/to/model.safetensors` and `--plda-model /path/to/plda`. Fully offline inference also requires a local ASR model and backend.
 
@@ -226,7 +226,7 @@ Default prompts live in [prompts/system_prompt.txt](../prompts/system_prompt.txt
 | `--num-speakers` / `--min-speakers` / `--max-speakers` | auto | Optional global speaker count constraints (`--long-audio`) |
 | `--embedding-model` / `--plda-model` / `--embedding-device` | HF defaults / `auto` | WeSpeaker ResNet34-LM and PLDA paths or HF repo IDs |
 
-Exit codes: `0` success · `2` output violated the strict JSON contract · `3` `--repeat` outputs differ.
+The CLI returns `0` on success, `2` for non-strict JSON or incomplete long-audio chunks, and `3` when `--repeat` outputs differ.
 
 ## `dots.scribe-serve` launcher
 
@@ -325,7 +325,10 @@ pytest -v
 
 **FlashInfer sampler JIT errors** — run `export VLLM_USE_FLASHINFER_SAMPLER=0` before starting the server.
 
-**Exit code 2** — the output did not fully satisfy the strict JSON contract. Re-run with `--format json` and check `raw_text` / `finish_reason`; raise `--max-tokens` if it is `length`.
+**Exit code 2** — For single-pass inference, inspect `raw_text` and `finish_reason` with `--format json`. Multi-chunk stitching leaves `raw_text` empty. Check stderr for the zero-based chunk index, time range and reason.
+
+- For truncated or abnormally terminated long-audio chunks, or non-strict JSON with no recoverable segments, the SDK raises `IncompleteChunkError`. The CLI leaves the output file untouched. For `length`, increase `--max-tokens` within the context budget or reduce `--chunk-duration-s`.
+- When non-strict JSON contains usable segments, the SDK warns and returns `strict_json_ok=False`. The CLI writes the recovered output and returns `2`. A valid empty transcript for a normally completed silent chunk is allowed.
 
 **Exit code 3 with `--repeat`** — repeated greedy runs differed; confirm the server uses the launcher defaults.
 

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from dots_scribe.client import DotsScribeClient
+from dots_scribe.long_audio import IncompleteChunkError
 from dots_scribe.schema import TranscriptionResult
 
 
@@ -144,8 +145,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--long-audio",
         action="store_true",
         help=(
-            "Experimental cross-chunk speaker stitching. Not recommended when "
-            "accurate speaker counts or overlap detection matter."
+            "Experimental cross-chunk speaker stitching. Brief or overlapping "
+            "turns may affect speaker counts. Prefer a single pass when possible."
         ),
     )
     long_group.add_argument(
@@ -253,6 +254,14 @@ def _build_long_audio_config(args: argparse.Namespace):
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _run(argv)
+    except IncompleteChunkError as exc:
+        print(f"Transcription incomplete. {exc}", file=sys.stderr)
+        return 2
+
+
+def _run(argv: list[str] | None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 

@@ -186,7 +186,7 @@ class DotsScribeClient:
     ) -> TranscriptionResult:
         """Transcribe a long (30 min to multi-hour) audio file with global VBx speaker tracking.
 
-        Recordings within ``chunk_duration_s`` bypass chunking and run as a single
+        Recordings up to ``chunk_duration_s + min_tail_chunk_s`` run as a single
         standard pass. Longer recordings are split on low-energy pauses, transcribed
         per chunk, and globally aligned with WeSpeaker ResNet34-LM + AHC + PLDA-VBx.
         """

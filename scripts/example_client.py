@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from dots_scribe import DotsScribeClient
+from dots_scribe import DotsScribeClient, IncompleteChunkError
 
 
 def main() -> int:
@@ -26,7 +26,10 @@ def main() -> int:
 
     client = DotsScribeClient(base_url=args.server, model=args.model)
     if args.long_audio:
-        result = client.transcribe_long(args.audio, temperature=0.0)
+        try:
+            result = client.transcribe_long(args.audio, temperature=0.0)
+        except IncompleteChunkError as exc:
+            parser.exit(2, f"Transcription incomplete. {exc}\n")
     else:
         result = client.transcribe(args.audio, temperature=0.0)
 
@@ -43,7 +46,7 @@ def main() -> int:
         args.save_srt.write_text(result.to_srt(), encoding="utf-8")
     if args.save_rttm:
         args.save_rttm.write_text(result.to_rttm(file_id=args.audio.stem), encoding="utf-8")
-    return 0
+    return 2 if args.long_audio and not result.strict_json_ok else 0
 
 
 if __name__ == "__main__":
