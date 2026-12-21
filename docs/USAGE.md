@@ -89,8 +89,8 @@ A runnable example is in [scripts/example_client.py](../scripts/example_client.p
 
 Jing Peng (彭景, [@PigeonDan1](https://github.com/PigeonDan1)), a co-first author of dots.scribe, developed the original AHC + PLDA-VBx speaker stitching recipe and reported the tuning results in [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2). The dots.scribe maintainers subsequently revised overlap handling, chunk boundaries and credential handling, and added regression tests.
 
-> [!WARNING]
-> Cross-chunk stitching in `--long-audio` and `transcribe_long()` is experimental. We do not recommend this pipeline when accurate speaker counts or overlap detection matter. Prefer single-pass inference when the recording fits.
+> [!NOTE]
+> Long-audio stitching is an experimental feature. Cross-chunk speaker alignment may introduce occasional speaker-count discrepancies, particularly for brief or overlapping utterances. For recordings within the supported context window, single-pass inference is recommended.
 
 The experimental pipeline runs in four stages.
 

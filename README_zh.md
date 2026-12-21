@@ -125,8 +125,8 @@ print(result.to_text())  # 另有 to_json()、to_rttm()、to_srt()、to_vtt()
 
 dots.scribe 共同第一作者彭景（Jing Peng，[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了可选的[长音频跨块说话人拼接方案](docs/USAGE_zh.md#小时级长音频处理)（recipe）。
 
-> [!WARNING]
-> `--long-audio` 仅供实验。它可能多算人数，也可能把同时发言的两人合并。对人数或重叠发言有准确性要求时，不建议使用。
+> [!NOTE]
+> 长音频拼接是一项实验性功能。跨块说话人对齐偶尔可能引入人数偏差，尤其是在短发言或重叠发言场景下。对于上下文窗口能够覆盖的录音，建议优先使用单次推理。
 
 不想起 GPU 服务？可用 Hugging Face Transformers 本地推理（`python -m pip install ".[hf]" -c constraints/recommended.txt`）：
 

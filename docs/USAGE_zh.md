@@ -89,8 +89,8 @@ print(runtime.transcribe("sample.wav").to_json(compact=True))
 
 dots.scribe 共同第一作者彭景（Jing Peng，[@PigeonDan1](https://github.com/PigeonDan1)）在 [PR #2](https://github.com/studio-dots-ai/dots.scribe/pull/2) 中提供了 AHC + PLDA-VBx 跨块说话人拼接的原始 recipe、实现和调参结果。dots.scribe 维护者随后改进了重叠发言、分块边界和凭据的处理，并补充了回归测试。
 
-> [!WARNING]
-> `--long-audio` 和 `transcribe_long()` 的跨块拼接仅供实验。如果需要准确统计人数或区分重叠发言，不建议使用这套流程。单次推理能覆盖整段录音时，优先使用单次推理。
+> [!NOTE]
+> 长音频拼接是一项实验性功能。跨块说话人对齐偶尔可能引入人数偏差，尤其是在短发言或重叠发言场景下。对于上下文窗口能够覆盖的录音，建议优先使用单次推理。
 
 跨块拼接的处理步骤如下。
 
