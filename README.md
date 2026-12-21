@@ -56,6 +56,11 @@ These benchmark results describe the original evaluation. Speaker counts and tim
 
 ## Quick Start
 
+> [!IMPORTANT]
+> **Longer than 10 minutes?** Split the recording before sending it to vLLM 0.32.0. Start with 5-minute chunks and 30 seconds of overlap. See [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1) for the experimental approach to matching speakers across chunks.
+>
+> BF16 and FP8 share a **64K (65,536-token) context** across audio, time markers, the prompt and the transcript. Reserving 22,000 tokens for output leaves room for roughly **48 minutes** of audio at 64K, before applying server limits. The launcher defaults to 40,960 tokens, and vLLM separately limits audio to **600 seconds and 25 MiB per clip** by default. [How to estimate the budget](docs/USAGE.md#audio-length)
+
 **1. Install**
 
 Use Python 3.12 and a compatible Linux GPU for the CUDA 12.9 serving example. The client supports Python 3.10–3.14.
