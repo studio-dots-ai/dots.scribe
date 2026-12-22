@@ -10,7 +10,9 @@
 
 <p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 权重"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 权重"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
-<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="交互演示"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="技术报告 (PDF)"></a></p>
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
+
+<p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="在 Hugging Face Space 体验 FP8"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="交互演示"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="技术报告 (PDF)"></a></p>
 
 **[评测表现](#评测表现)** · **[快速开始](#快速开始)** · **[输出格式](#输出格式)** · **[TM2S 原理](#tm2s-工作原理)** · **[使用文档](docs/USAGE_zh.md)** · **[技术报告](docs/dots_scribe_technical_report.pdf)**
 
@@ -33,7 +35,9 @@
   <img src="assets/demo_zh.gif" alt="dots.scribe：谁在说、何时说、说了什么" width="420" height="420">
 </div>
 
-> 🎧 **[打开交互演示](https://studio-dots-ai.github.io/dots.scribe/)** · 试听 8 段会议录音和《乌鸦与麻雀》片段。点击任意一句转写，即可听到对应音频，查看哪些人在同时说话。
+> 🤗 **[在 Hugging Face Space 体验 FP8](https://huggingface.co/spaces/dots-studio/dots-scribe)** · 点击试听 5 段中英文会议样本，转写同步高亮。只有转写自己上传或录制的音频（最长 3 分钟）才消耗 ZeroGPU 额度。
+>
+> 🎧 **[浏览全部 9 个示例](https://studio-dots-ai.github.io/dots.scribe/)** · 试听 8 段会议录音和《乌鸦与麻雀》片段。点击任意一句转写，即可听到对应音频，查看哪些人在同时说话。
 
 - 🎙️ **高召回重叠语音检出**：面对真实会议中的插话与叠讲，为同时发言的说话人输出独立且时间重叠的片段（**CHiME-8 NOTSOFAR-1** 持续重叠召回率 **91.90%**；6 个会议集 **84.57%**），单次推理覆盖中、英、粤语与语码转换。
 - ⏱️ **TM2S 时间锚定**：在音频 token 序列内交错插入整秒文本锚点，为长音频提供密集时间参照。
