@@ -10,9 +10,9 @@
 
 <p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 权重"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 权重"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
-<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="交互演示"></a> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="交互演示"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="技术报告 (PDF)"></a></p>
 
-**[评测表现](#评测表现)** · **[快速开始](#快速开始)** · **[输出格式](#输出格式)** · **[TM2S 原理](#tm2s-工作原理)** · **[使用文档](docs/USAGE_zh.md)**
+**[评测表现](#评测表现)** · **[快速开始](#快速开始)** · **[输出格式](#输出格式)** · **[TM2S 原理](#tm2s-工作原理)** · **[使用文档](docs/USAGE_zh.md)** · **[技术报告](docs/dots_scribe_technical_report.pdf)**
 
 <p><a href="README.md">English</a> | <b>简体中文</b></p>
 
@@ -22,7 +22,8 @@
 
 ## 最新动态
 
-**2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
+- **2026-12-22** · 正式发布 [dots.scribe 技术报告](docs/dots_scribe_technical_report.pdf)，完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
+- **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
 
 ## 简介
 
@@ -185,8 +186,7 @@ dots.scribe 在训练中使用 **TM2S**（2 秒交错时间锚点）：在 `<|au
 @misc{dots_scribe_2026,
   title  = {dots.scribe Technical Report},
   author = {dots.scribe Team},
-  year   = {2026},
-  note   = {Technical report coming soon}
+  year   = {2026}
 }
 ```
 
