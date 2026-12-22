@@ -24,6 +24,7 @@
 
 ## Latest Update
 
+- **2026-12-22** · Coming soon: **dots.scribe-mini (1.7B)**. We’ve heard that the 30B model is too large for many laptops. We’re preparing a smaller model with CPU inference as a priority. In early bilingual meeting benchmarks, its speaker-attributed transcription accuracy is close to that of the 30B model.
 - **2026-12-22** · Released the [dots.scribe Technical Report](docs/dots_scribe_technical_report.pdf), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
 - **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
 
