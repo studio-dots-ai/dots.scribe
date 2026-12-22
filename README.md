@@ -10,9 +10,9 @@
 
 <p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
-<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="Interactive demo"></a> <img src="https://img.shields.io/badge/Technical_Report-Coming_Soon-lightgrey.svg" alt="Technical Report: Coming soon"></p>
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="Interactive demo"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="Technical Report (PDF)"></a></p>
 
-**[Benchmarks](#benchmarks)** · **[Quick Start](#quick-start)** · **[Output](#output)** · **[How TM2S Works](#how-tm2s-works)** · **[Docs](docs/USAGE.md)**
+**[Benchmarks](#benchmarks)** · **[Quick Start](#quick-start)** · **[Output](#output)** · **[How TM2S Works](#how-tm2s-works)** · **[Docs](docs/USAGE.md)** · **[Technical Report](docs/dots_scribe_technical_report.pdf)**
 
 <p><b>English</b> | <a href="README_zh.md">简体中文</a></p>
 
@@ -22,7 +22,8 @@
 
 ## Latest Update
 
-**2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
+- **2026-12-22** · Released the [dots.scribe Technical Report](docs/dots_scribe_technical_report.pdf), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
+- **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
 
 ## Overview
 
@@ -185,8 +186,7 @@ The four runtime conditions for exact training/serving parity are listed in [doc
 @misc{dots_scribe_2026,
   title  = {dots.scribe Technical Report},
   author = {dots.scribe Team},
-  year   = {2026},
-  note   = {Technical report coming soon}
+  year   = {2026}
 }
 ```
 
