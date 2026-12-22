@@ -10,7 +10,9 @@
 
 <p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
-<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-Try_It-6D48C7.svg" alt="Interactive demo"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="Technical Report (PDF)"></a></p>
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
+
+<p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="Try FP8 on Hugging Face Spaces"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="Interactive demo"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="Technical Report (PDF)"></a></p>
 
 **[Benchmarks](#benchmarks)** · **[Quick Start](#quick-start)** · **[Output](#output)** · **[How TM2S Works](#how-tm2s-works)** · **[Docs](docs/USAGE.md)** · **[Technical Report](docs/dots_scribe_technical_report.pdf)**
 
@@ -33,7 +35,9 @@
   <img src="assets/demo_en.gif" alt="dots.scribe: who spoke, when, and what" width="420" height="420">
 </div>
 
-> 🎧 **[Try the interactive demo](https://studio-dots-ai.github.io/dots.scribe/)** · Listen to eight meeting excerpts and a scene from *Crows and Sparrows*. Select a turn to hear it and see which speakers overlap.
+> 🤗 **[Try FP8 on Hugging Face Spaces](https://huggingface.co/spaces/dots-studio/dots-scribe)** · Play five English and Mandarin meeting clips with synchronized transcripts. Only live transcription of your own audio (up to 3 minutes) uses ZeroGPU quota.
+>
+> 🎧 **[Explore all nine examples](https://studio-dots-ai.github.io/dots.scribe/)** · Listen to eight meeting excerpts and a scene from *Crows and Sparrows*. Select a turn to hear it and see which speakers overlap.
 
 - 🎙️ **High-recall overlapping speech detection**: captures concurrent speakers as separate, time-overlapping segments rather than swallowing cross-talk (**91.90%** sustained overlap recall on CHiME-8 NOTSOFAR-1; **84.57%** across 6 meeting splits), covering Chinese, English, Cantonese, and code-switching in one pass.
 - ⏱️ **TM2S temporal grounding**: plain-text second anchors inside the audio token span give dense time references across long windows.
