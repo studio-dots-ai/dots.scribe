@@ -18,7 +18,7 @@ dots.scribe-mini meeting.wav --device cpu --output transcript.json
 - CPU inference uses FP32. Allow about 9.4 GB for the weights alone, plus memory for loading, audio features and decoding. Start with a short clip.
 - For a BF16-capable NVIDIA GPU, use `--device cuda` with a CUDA build of PyTorch.
 - By default the CLI downloads the model from Hugging Face. Pass `--model ./dots.scribe-mini` to use a local copy. Omit `--output` to print JSON.
-- The CLI runs in one pass. The prompt, audio, two-second time markers and output share 81,920 tokens. The default output budget is 22,000 tokens. Shorten the input if it exceeds the context or available memory. A truncated generation raises an error.
+- The CLI runs in one pass. The prompt, audio, two-second time markers and output share 81,920 tokens. The Transformers command defaults to 22,000 output tokens. Shorten the input if it exceeds the context or available memory. A truncated generation raises an error.
 
 ```python
 from dots_scribe.mini import transcribe
@@ -43,6 +43,19 @@ VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav -
 
 Use a dedicated process for this command. It temporarily adapts the Qwen3-ASR audio placeholder expansion in that process and uses one greedy sequence with XGrammar and AntiRep. It accepts `--model` and `--max-new-tokens`. The model and KV cache must fit within the configured GPU memory budget.
 
+### 40-minute meetings
+
+The offline vLLM command above supports up to **40 minutes in one pass** with its default settings. We tested a 40-minute clip on an NVIDIA L20Z using BF16, XGrammar and AntiRep.
+
+| Recording length | Encoder cache setting | Default output budget |
+| --- | --- | ---: |
+| Up to 20 minutes | vLLM default | 22,000 tokens |
+| Over 20 minutes | `max_num_batched_tokens=40960` | 44,000 tokens |
+
+At 13 audio tokens per second, 40 minutes require 31,200 audio tokens. With the two-second time markers and prompt, the input takes about 36,000 tokens. That leaves room for the default output budget in the 81,920-token context. An explicit `--max-new-tokens` overrides the output budget.
+
+The 81,920-token context and available GPU memory limit the usable duration. Fast speech and frequent speaker changes can exhaust the output budget. Check that the final turns cover the end of the conversation. This example applies to offline Mini inference. The 30B server and the hosted FP8 demo have separate limits.
+
 ## Results
 
 All values are percentages. Lower cpWER/cpCER and DER are better. Higher overlap F1 and sustained overlap recall (SOR) are better.
@@ -62,6 +75,23 @@ The first four rows are unweighted averages across short and long splits of AMI,
 
 **DER scoring.** The six meeting splits use `final600`, which normalizes pauses within single-speaker spans at a 600 ms threshold. NOTSOFAR-1 uses the unmodified official reference. Both evaluations include overlapping speech and use a ±250 ms collar around reference boundaries.
 
-Mini scores come from the BF16 vLLM evaluation with XGrammar JSON constraints and AntiRep. The local Transformers example can produce different results. The 30B scores come from the original dots.scribe evaluation. For [NVIDIA Nemotron 3.5 Transcribe](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B) at revision `9d8cd6b7`, we used untimed speaker turns for cpWER/cpCER and the built-in Sortformer for diarization and overlap. The table reports no time-constrained WER.
+Mini scores come from the BF16 vLLM evaluation with XGrammar JSON constraints and AntiRep. The local Transformers example can produce different results. The 30B scores come from the original dots.scribe evaluation. For [NVIDIA Nemotron 3.5 Transcribe](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B) at revision `9d8cd6b7`, we used untimed speaker turns for cpWER/cpCER and the built-in Sortformer for diarization and overlap. The table above reports untimed transcription error. The overview uses the time-constrained scores below.
 
 MOSS-Transcribe-Diarize (0.9B) results come from Tables 2 and 3 of the [dots.scribe technical report](dots_scribe_technical_report.pdf). We averaged the six displayed per-split scores and rounded half up to two decimals. Rounding can affect the last digit. The 30B cpWER/cpCER here follows the original head-to-head comparison (14.31%, versus 14.30% in Table 2). For Nemotron the untimed six-split score is 29.10%. Table 2 instead uses CTC-backfilled timestamps in its main rows.
+
+### Time-constrained transcription
+
+The [overview chart](../assets/benchmark_overview.png) uses tcpWER for English and tcpCER for Mandarin. We rescored the same 2,359 Mini predictions with MeetEval 0.4.3 and a five-second collar. Each split pools errors over its own reference length. The macro average gives equal weight to each split.
+
+| Mini evaluation | Recordings | cpWER/cpCER ↓ | tcpWER/tcpCER@5s ↓ |
+| --- | ---: | ---: | ---: |
+| AMI Short | 602 | 13.36% | 13.78% |
+| AliMeeting Short | 737 | 17.97% | 18.21% |
+| AISHELL-4 Short | 824 | 14.83% | 15.01% |
+| AMI Long | 56 | 12.44% | 13.18% |
+| AliMeeting Long | 60 | 15.75% | 16.05% |
+| AISHELL-4 Long | 80 | 15.70% | 16.29% |
+| **Six-split macro** | **2,359** | **15.01%** | **15.42%** |
+| **NOTSOFAR-1 blind** | **160** | **25.20%** | **26.12%** |
+
+For Nemotron, the overview uses the timestamped CTC output on the six bilingual splits. Its NOTSOFAR-1 output has no timestamps, so we leave that tcpWER entry unscored.

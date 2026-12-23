@@ -14,7 +14,14 @@ from vllm.tokenizers import cached_tokenizer_from_config
 from vllm.v1.worker.gpu.sample.logits_processor import LogitsProcessor
 
 from .audio import load_audio_mono_16k
-from .mini import MODEL_ID, STOP_IDS, audio_span, chat_prompt, checked_result
+from .mini import (
+    MODEL_ID,
+    STOP_IDS,
+    audio_span,
+    chat_prompt,
+    checked_result,
+    vllm_budgets,
+)
 from .mini_decoding import _SCHEMA, TextGuard
 from .time_markers import AUDIO_PAD_TOKEN
 
@@ -51,8 +58,11 @@ def _mini_updates(self, mm_items, hf_processor_mm_kwargs, out_mm_kwargs):
     return [PromptReplacement(modality="audio", target=[pad], replacement=expand)]
 
 
-def transcribe_vllm(audio: Path, model: str = MODEL_ID, max_new_tokens: int = 22000):
+def transcribe_vllm(
+    audio: Path, model: str = MODEL_ID, max_new_tokens: int | None = None
+):
     wave, rate, duration = load_audio_mono_16k(audio)
+    options, max_new_tokens = vllm_budgets(duration, max_new_tokens)
     # Pass token IDs to avoid a second text expansion by the HF processor.
     # Scope the Qwen3-ASR extension to this standalone offline process.
     with patch.object(
@@ -70,6 +80,7 @@ def transcribe_vllm(audio: Path, model: str = MODEL_ID, max_new_tokens: int = 22
             structured_outputs_config={"backend": "xgrammar"},
             logits_processors=[MiniAntiRep],
             enforce_eager=True,
+            **options,
         )
         tokenizer = engine.get_tokenizer()
         ids = tokenizer.encode(chat_prompt(AUDIO_PAD_TOKEN), add_special_tokens=False)
@@ -101,7 +112,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audio", type=Path)
     parser.add_argument("--model", default=MODEL_ID)
-    parser.add_argument("--max-new-tokens", type=int, default=22000)
+    parser.add_argument(
+        "--max-new-tokens",
+        type=int,
+        help="Output token limit (default 22000 up to 20 minutes, 44000 for longer audio)",
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     result = transcribe_vllm(args.audio, args.model, args.max_new_tokens)

@@ -6,7 +6,7 @@
 
 <h3>直面鸡尾酒会难题：多说话人语音转写与日志</h3>
 
-<p><i>高召回重叠语音检出 — 盲测 <b>CHiME-8 NOTSOFAR-1</b> 达 <b>91.9% 持续重叠召回率 / 5.4% DER</b>。</i></p>
+<p><i>多人会议转写 · <b>dots.scribe-mini 支持单次处理 40 分钟音频</b>（离线 vLLM）</i></p>
 
 <p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-1.7B_BF16-624AFF.svg" alt="dots.scribe-mini 1.7B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
@@ -22,7 +22,7 @@
 
 </div>
 
-> **🎯 重叠语音检出优先 — CHiME-8 NOTSOFAR-1 盲测亮点：** 在公认的鸡尾酒会单通道会议盲测集 **CHiME-8 NOTSOFAR-1**（160 场）上，**dots.scribe** 无需滑动窗口或外部聚类模块，端到端实现 **91.90% 持续重叠语音召回率**（≥600 ms 重叠段 ≥50% 覆盖召回，即我们定义的 `SOR@0.6s`）、**5.43% `DER@0.25s`** 与 **23.25% `tcp@5s`**。
+> **CHiME-8 NOTSOFAR-1 盲测** · Mini 的持续叠讲召回率为 **93.10%**。30B 的持续叠讲召回率为 **91.90%**，DER 为 **5.43%**。[评测总览](#评测表现) · [用 Mini 转写 40 分钟会议](#mini-40min)
 
 ## 最新动态
 
@@ -30,9 +30,24 @@
 - **2026-12-22** · 正式发布 [dots.scribe 技术报告](docs/dots_scribe_technical_report.pdf)，完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
 - **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
 
+## 评测表现
+
+![端到端评测总览，含 dots.scribe 30B 和 Mini 在六组中英文会议及 NOTSOFAR-1 上的成绩](assets/benchmark_overview.png)
+
+| 评测集 | 模型 | tcp@5s ↓ | DER@0.25s ↓ | SOR@0.6s ↑ |
+| --- | --- | ---: | ---: | ---: |
+| 中英文会议六组宏平均 | dots.scribe 30B | **14.62%** | 6.28% | **84.57%** |
+| 中英文会议六组宏平均 | dots.scribe-mini | 15.42% | **6.17%** | 84.22% |
+| NOTSOFAR-1 | dots.scribe 30B | **23.25%** | **5.43%** | 91.90% |
+| NOTSOFAR-1 | dots.scribe-mini | 26.12% | 6.99% | **93.10%** |
+
+Mini 均使用 **vLLM BF16 + XGrammar + AntiRep**。六组成绩取 AMI、AliMeeting 和 AISHELL-4 长短会议的宏平均，共 2,359 条音频。NOTSOFAR-1 包含 160 场单通道盲测会议。`tcp@5s` 采用 5 秒时间约束，英文按词、中文按字计错。持续叠讲召回率（SOR）统计持续至少 600 ms 的叠讲事件中，时间覆盖率达到 50% 的比例。
+
+**DER 评测口径**　六组会议使用 `final600` 参考标注，仅对单人发言内的停顿按 600 ms 阈值做规范化。NOTSOFAR-1 使用未经修改的官方标注。两项评测均计入叠讲，参考标注边界前后各 250 ms 不计分。
+
 ## 简介
 
-**dots.scribe** 将**重叠语音检出**放在首位。模型基于 Qwen3-Omni MoE Thinker 架构，面向真实鸡尾酒会级多人对话的工程可用性打造——在插话与多人叠讲时显式输出独立且时间重叠的说话人片段，而非漏检或吞并（**CHiME-8 NOTSOFAR-1** 盲测持续重叠召回率 **91.90%**，6 个双语会议集均值 **84.57%**，领先对比端到端模型 **+21–67 个百分点**），一次推理完整还原**谁在说、何时说、说了什么**，输出严格 Schema 校验的 JSON。
+**dots.scribe** 为同时发言的说话人保留独立、时间重叠的片段，直接输出包含说话人、起止时间和文本的 JSON。**Mini** 基于 Qwen3-ASR-1.7B，适合轻量本地推理。**30B** 基于 Qwen3-Omni MoE Thinker，在上面的会议评测中转写错误率更低。
 
 <div align="center">
   <img src="assets/demo_zh.gif" alt="dots.scribe：谁在说、何时说、说了什么" width="420" height="420">
@@ -42,49 +57,18 @@
 >
 > 🎧 **[浏览全部 9 个示例](https://studio-dots-ai.github.io/dots.scribe/)** · 试听 8 段会议录音和《乌鸦与麻雀》片段。点击任意一句转写，即可听到对应音频，查看哪些人在同时说话。
 
-- 🎙️ **高召回重叠语音检出**：面对真实会议中的插话与叠讲，为同时发言的说话人输出独立且时间重叠的片段（**CHiME-8 NOTSOFAR-1** 持续重叠召回率 **91.90%**；6 个会议集 **84.57%**），单次推理覆盖中、英、粤语与语码转换。
+- 🎙️ **30B 重叠语音检出**：面对真实会议中的插话与叠讲，为同时发言的说话人输出独立且时间重叠的片段（**CHiME-8 NOTSOFAR-1** 持续重叠召回率 **91.90%**；6 个会议集 **84.57%**），单次推理覆盖中、英、粤语与语码转换。
 - ⏱️ **TM2S 时间锚定**：在音频 token 序列内交错插入整秒文本锚点，为长音频提供密集时间参照。
 - 🧾 **严格 JSON，多格式导出**：经校验的 `{speaker_count, segments[]}` 契约，内置 `RTTM`、`SRT`、`VTT` 导出。
 - 🚀 **30B 推理服务**　BF16 和 FP8 共用 vLLM `0.32.0` 启动器和 TM2S 插件，也支持可选的 Transformers 本地推理。
-
-## 评测表现
-
-<a id="mini-benchmarks"></a>
-
-### Mini、30B、MOSS 与 Nemotron 3.5 Transcribe
-
-![dots.scribe-mini, dots.scribe 30B, MOSS-Transcribe-Diarize, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
-
-**DER 评测口径**　六组会议使用 `final600` 参考标注，仅对单人发言内的停顿按 600 ms 阈值做规范化。NOTSOFAR-1 使用未经修改的官方标注。两项评测均计入叠讲，参考标注边界前后各 250 ms 不计分。
-
-在 160 场 NOTSOFAR-1 单通道盲测中，Mini 的持续叠讲召回率最高（93.10%），30B 的转写错误率和说话人分离错误率最低（cpWER 22.50%，DER 5.43%）。
-
-Mini 使用 **vLLM BF16 + XGrammar + AntiRep**。在六组会议上，Mini 和 MOSS-Transcribe-Diarize 的宏平均 DER 分别为 **6.17%** 和 **9.44%**。Nemotron 的 cpWER/cpCER 取自不含时间戳的转写，分离与叠讲指标来自内置 Sortformer。[完整数据与评测口径](docs/MINI.md#results)
-
-### dots.scribe 30B 原始评测
-
-在无滑动窗口、无外部聚类模块的端到端评测下，覆盖 **CHiME-8 NOTSOFAR-1** 官方单通道盲测集（160 场会议）与中英双语长短会议集（AMI、AliMeeting、AISHELL-4 共 6 个切分、2,359 条录音）。为量化真实叠讲场景下的可用性，我们提出**持续重叠语音召回率（`SOR@0.6s`）**——统计时长 ≥600 ms 的真实重叠区间中被预测重叠覆盖 ≥50% 的比例：
-
-<div align="center">
-
-| 评测集 | 持续重叠召回（`SOR@0.6s ↑`） | `DER@0.25s ↓` | `tcp@5s ↓` |
-|:---:|:---:|:---:|:---:|
-| **CHiME-8 NOTSOFAR-1**（单通道盲测，160 场） | **91.90%**（对比模型 19.6%–85.4%） | **5.43%** | **23.25%** |
-| **6 个双语会议切分**（AMI、AliMeeting、AISHELL-4；2,359 条） | **84.57%**（对比模型 17.2%–63.5%） | **6.28%** | **14.62%** |
-
-</div>
-
-<div align="center">
-  <img src="assets/benchmark_overview.png" alt="评测概览" width="860" height="470">
-</div>
-
-以上指标来自原始评测。权重精度和推理环境可能影响说话人数与时间戳，比较结果时请同时记录这两项配置。
 
 ## 快速开始
 
 <a id="mini"></a>
 
 ### dots.scribe-mini · CPU / CUDA
+
+Mini 的 Transformers 和离线 vLLM 入口均默认启用 **XGrammar**（约束 JSON 结构）和 **AntiRep**（抑制复读），无需额外开关。
 
 用独立的 Python 3.12 环境，在本仓库根目录执行以下命令。首次运行自动下载 4.70 GB 权重，音频在本地处理。
 
@@ -97,6 +81,8 @@ dots.scribe-mini meeting.wav --device cpu --output transcript.json
 
 支持 BF16 的 NVIDIA GPU 可将参数改为 `--device cuda`。Mini 直接使用 Transformers，输入和输出共享 81,920 个 token。[推理说明](docs/MINI.md)
 
+<a id="mini-40min"></a>
+
 #### Mini 的 vLLM 离线推理
 
 另建 Python 3.12 环境，安装 Mini 专用的 vLLM 依赖。该入口使用 BF16、TM2S、XGrammar 和 AntiRep。
@@ -107,6 +93,8 @@ source .venv-mini-vllm/bin/activate
 python -m pip install -e '.[mini-vllm]'
 VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
 ```
+
+**默认支持单次转写 40 分钟会议。** 上面的离线 vLLM 命令无需额外参数。音频不超过 20 分钟时，输出预算仍为 22,000 个 token。超过 20 分钟时，工具会自动扩大音频缓存，并将默认输出预算提高到 44,000 个 token。发言密集时仍可能用尽预算。
 
 ### dots.scribe 30B · BF16 / FP8
 
@@ -218,6 +206,16 @@ dots.scribe --backend hf --model-name-or-path ./dots.scribe-bf16 --audio sample.
 > **💡 提示：** 两个片段在 `2.85 s – 3.18 s` 重叠，因为此时两人同时说话；dots.scribe 会如实保留两个片段，不会为了消除重叠而修改时间戳。
 
 通过 `--format compact-json | json | rttm | srt | vtt | text` 切换输出格式。字段说明与示例见 [docs/USAGE_zh.md](docs/USAGE_zh.md#输出格式参考)。
+
+<a id="mini-benchmarks"></a>
+
+## Mini、30B、MOSS 与 Nemotron 3.5 Transcribe
+
+![dots.scribe-mini, dots.scribe 30B, MOSS-Transcribe-Diarize, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
+
+上图转写指标采用不带时间约束的 cpWER/cpCER。在 160 场 NOTSOFAR-1 单通道盲测中，Mini 的持续叠讲召回率最高（93.10%），30B 的转写错误率和说话人分离错误率最低（cpWER 22.50%，DER 5.43%）。
+
+Mini 使用 **vLLM BF16 + XGrammar + AntiRep**。在六组会议上，Mini 和 MOSS-Transcribe-Diarize 的宏平均 DER 分别为 **6.17%** 和 **9.44%**。Nemotron 的 cpWER/cpCER 取自不含时间戳的转写，分离与叠讲指标来自内置 Sortformer。[完整数据与评测口径](docs/MINI.md#results)
 
 ## TM2S 工作原理
 
