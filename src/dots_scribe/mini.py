@@ -18,6 +18,19 @@ MODEL_ID = "dots-studio/dots.scribe-mini"
 STOP_IDS = [151643, 151645]
 
 
+def vllm_budgets(
+    duration_s: float, max_new_tokens: int | None = None
+) -> tuple[dict[str, int], int]:
+    """Keep short-clip defaults and allow a caller to override the output budget."""
+    # vLLM 0.35 derives its encoder cache from the batch token budget.
+    # A 40-minute input needs 31,200 audio slots plus markers and prompt.
+    long_audio = duration_s > 20 * 60
+    options = {"max_num_batched_tokens": 40960} if long_audio else {}
+    if max_new_tokens is None:
+        max_new_tokens = 44000 if long_audio else 22000
+    return options, max_new_tokens
+
+
 def audio_span(frames: int) -> tuple[str, int]:
     """Place integer seconds among Mini's audio slots using its training layout."""
     if frames <= 0:

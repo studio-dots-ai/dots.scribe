@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from dots_scribe.mini import checked_result, mini_prompt
+from dots_scribe.mini import audio_span, checked_result, mini_prompt, vllm_budgets
 from dots_scribe.mini_decoding import TextGuard, loop_penalties
 from dots_scribe.prompts import load_prompts
 from dots_scribe.time_markers import AUDIO_PAD_TOKEN as PAD
@@ -106,3 +106,24 @@ def test_guard_skips_prefill_and_penalizes_only_loop_continuation():
         guard(np.array([[token]]), scores)
     assert scores[0, 4] == -50
     assert np.count_nonzero(scores) == 1
+
+
+def test_short_recordings_keep_vllm_defaults():
+    assert vllm_budgets(39) == ({}, 22000)
+    assert vllm_budgets(1200) == ({}, 22000)
+
+
+def test_vllm_budgets_for_40_minute_recording():
+    duration = 40 * 60
+    span, slots = audio_span(duration * 100)
+    assert slots == span.count(PAD) == 31200
+    assert span.endswith("2398" + PAD * 26)
+    options, output = vllm_budgets(duration)
+    assert (options, output) == vllm_budgets(1200.01)
+    assert options["max_num_batched_tokens"] >= slots
+    assert output == 44000
+
+
+def test_explicit_vllm_output_budget_keeps_encoder_settings():
+    assert vllm_budgets(39, 512) == ({}, 512)
+    assert vllm_budgets(2400, 32000) == (vllm_budgets(2400)[0], 32000)
