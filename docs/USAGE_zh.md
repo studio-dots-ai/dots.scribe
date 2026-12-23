@@ -62,7 +62,7 @@ docker run --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
 
 ## 音频时长
 
-**默认单次最多 20 分钟。** `dots.scribe-serve` 为 BF16 和 FP8 设置 `VLLM_MAX_AUDIO_DECODE_DURATION_S=1200` 和 `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50`，已设置的环境变量优先。客户端默认发送 16 kHz 单声道 PCM16 WAV，文件大小以转换后的音频为准。直接使用 [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) 时，原生默认值为 600 秒和 25 MiB。单独调大 `--max-model-len` 不会改变这两项限制。
+**默认单次最多 20 分钟。** `dots.scribe-serve` 为 BF16 和 FP8 设置 `VLLM_MAX_AUDIO_DECODE_DURATION_S=1200` 和 `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB=50`，已设置的环境变量优先。客户端默认发送 16 kHz 单声道 PCM16 WAV，文件大小以转换后的音频为准。直接使用 [vLLM 0.32.0](https://docs.vllm.ai/en/v0.32.0/configuration/env_vars/) 时，默认上限为 600 秒和 25 MiB。单独调大 `--max-model-len` 不会改变这两项限制。
 
 BF16 和 FP8 的上下文上限均为 65,536 个 token（64K）。音频每秒约占 13 个 token，此外还要计入默认提示词、每两秒插入的 TM2S 时间标记和生成的 JSON。按客户端自动分配的输出预算上限 22,000 个 token 估算，**仅考虑上下文**时可容纳的音频时长如下。
 
@@ -118,7 +118,7 @@ dots.scribe 共同第一作者 [@PigeonDan1](https://github.com/PigeonDan1) 在 
 
 跨块拼接的处理步骤如下。
 
-1. **停顿感知分块**。默认对不超过 1,200 秒的录音做单次推理。更长的录音在目标切分点附近 15 秒内寻找低能量停顿。计入重叠区和尾段后，每块仍不超过 1,200 秒。使用原生 vLLM 默认限制时，请指定 `--chunk-duration-s 600`。超过 1,200 秒的目标需要同步检查[服务端限制和上下文预算](#音频时长)。
+1. **停顿感知分块**。默认对不超过 1,200 秒的录音做单次推理。更长的录音在目标切分点附近 15 秒内寻找低能量停顿。计入重叠区和尾段后，每块仍不超过 1,200 秒。直接使用 vLLM 的默认限制时，请指定 `--chunk-duration-s 600`。超过 1,200 秒的目标需要同步检查[服务端限制和上下文预算](#音频时长)。
 2. **分块端到端转写与日志**：每块仍由 `dots.scribe` 完成端到端转写、重叠语音保留与局部说话人区分（连接 vLLM 服务时可通过 `--chunk-workers` 并发请求多块）。
 3. **非重叠纯净声纹提取**：自动剔除块内多人叠讲时段，使用纯 PyTorch 实现的 **WeSpeaker ResNet34-LM**（`pyannote/wespeaker-voxceleb-resnet34-LM`，256 维）按 5 秒子窗（步长 `2.5 s`）提取说话人声纹向量，无需安装 `pyannote.audio` 或 `torchaudio`。
 4. **两阶段 AHC + PLDA-VBx 全局聚类**：声纹经 `pyannote/speaker-diarization-community-1` 预训练 PLDA 投影后，先通过质心法欧氏距离 AHC（`ahc_threshold=0.65`）获得初始簇，再用 VBx 变分贝叶斯聚类（`vbx_fa=0.22, vbx_fb=0.8, vbx_max_iters=20`）自动收敛出全局说话人数与全局说话人身份（按首次发声顺序统一编号为 `speaker_0, speaker_1, ...`）。
