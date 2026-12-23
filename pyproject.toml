@@ -52,6 +52,11 @@ long-audio = [
     "scipy>=1.11.0",
     "huggingface-hub>=0.25.0",
 ]
+mini = [
+    "qwen-asr==0.0.6",
+    "torch>=2.6.0",
+    "xgrammar==0.1.33",
+]
 hf = [
     "torch>=2.6.0",
     "transformers>=4.57.0",
@@ -76,6 +81,7 @@ Repository = "https://github.com/studio-dots-ai/dots.scribe"
 Issues = "https://github.com/studio-dots-ai/dots.scribe/issues"
 
 [project.scripts]
+"dots.scribe-mini" = "dots_scribe.mini:main"
 "dots.scribe" = "dots_scribe.cli:main"
 "dots-scribe" = "dots_scribe.cli:main"
 "dots.scribe-serve" = "dots_scribe.serve_cli:main"

@@ -8,7 +8,7 @@
 
 <p><i>High-recall overlapping speech detection — <b>91.9% sustained overlap recall &amp; 5.4% DER</b> on blind <b>CHiME-8 NOTSOFAR-1</b>.</i></p>
 
-<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/Mini-1.7B-624AFF.svg" alt="dots.scribe-mini 1.7B"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 Checkpoint"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 Checkpoint"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
 <p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
 
@@ -24,7 +24,7 @@
 
 ## Latest Update
 
-- **2026-12-22** · Coming soon: **dots.scribe-mini (1.7B)**. We’ve heard that the 30B model is too large for many laptops. We’re preparing a smaller model with CPU inference as a priority. In early bilingual meeting benchmarks, its speaker-attributed transcription accuracy is close to that of the 30B model.
+- **2026-12-23** · Released [dots.scribe-mini (1.7B series, BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) for local multi-speaker transcription on CPU or CUDA. Mini averaged **15.01% cpWER/cpCER** and **6.17% DER** across six meeting splits. [Run Mini](#mini) · [Compare with 30B and Nemotron 3.5 Transcribe](#mini-benchmarks)
 - **2026-12-22** · Released the [dots.scribe Technical Report](docs/dots_scribe_technical_report.pdf), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
 - **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
 
@@ -47,6 +47,18 @@
 
 ## Benchmarks
 
+<a id="mini-benchmarks"></a>
+
+### dots.scribe-mini vs. dots.scribe 30B vs. Nemotron 3.5 Transcribe
+
+![dots.scribe-mini, dots.scribe 30B, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
+
+On 160 blind single-channel NOTSOFAR-1 sessions, Mini had the highest sustained overlap recall (93.10%). dots.scribe 30B had the lowest cpWER (22.50%) and DER (5.43%).
+
+Mini used vLLM, BF16, constrained JSON and repetition control. Nemotron used untimed turns for cpWER/cpCER and its native Sortformer for diarization and overlap. [Results and evaluation setup](docs/MINI.md#results)
+
+### Original dots.scribe 30B evaluation
+
 Evaluated end-to-end without sliding windows or external diarizers on the blind single-channel **CHiME-8 NOTSOFAR-1** test set (160 sessions) and six bilingual short (≤60 s) and long-form (10+ min) meeting splits (AMI, AliMeeting, AISHELL-4; 2,359 recordings). To quantify real-world usability on cross-talk, we introduce **Sustained Overlap Recall (`SOR@0.6s`)** — the share of ≥600 ms overlapping speech intervals recalled with ≥50% temporal coverage:
 
 <div align="center">
@@ -65,6 +77,23 @@ Evaluated end-to-end without sliding windows or external diarizers on the blind 
 These benchmark results describe the original evaluation. Speaker counts and timestamps can vary with checkpoint precision and runtime. Record both when comparing results.
 
 ## Quick Start
+
+<a id="mini"></a>
+
+### dots.scribe-mini · CPU / CUDA
+
+From the repository root, use a separate Python 3.12 environment. The first run downloads 4.70 GB of weights. Audio stays local.
+
+```bash
+python3.12 -m venv .venv-mini
+source .venv-mini/bin/activate
+python -m pip install -e '.[mini]'
+dots.scribe-mini meeting.wav --device cpu --output transcript.json
+```
+
+Use `--device cuda` on a BF16-capable NVIDIA GPU. Mini runs directly in Transformers and shares 81,920 tokens across input and output. [Inference guide](docs/MINI.md)
+
+### dots.scribe 30B · BF16 / FP8
 
 > [!IMPORTANT]
 > **Up to 20 minutes per request by default.** `dots.scribe-serve` sets limits of 1,200 seconds and 50 MiB per clip for BF16 and FP8. We tested [20 minutes in one FP8 request](docs/USAGE.md#fp8-20-minute-example). For longer recordings, try experimental [`--long-audio` stitching](docs/USAGE.md#hour-scale-long-audio) and see [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1).
