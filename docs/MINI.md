@@ -1,8 +1,10 @@
-# dots.scribe-mini
+# dots.scribe-mini · Coming Soon
 
-[Model and weights](https://huggingface.co/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
+[Request early access on Hugging Face](https://huggingface.co/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
 
 Mini transcribes a single recording locally, including speaker labels and start and end times in seconds. It is derived from [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). The full BF16 checkpoint includes the audio encoder and contains approximately 2.35 billion parameters (4.70 GB).
+
+We review access requests manually. After approval, sign in with the same Hugging Face account before running either inference path. If you already have a local copy, use `--model` to point to it.
 
 ## Run locally
 
@@ -12,6 +14,7 @@ Use a separate Python 3.12 environment for Mini. Its Transformers dependency dif
 python3.12 -m venv .venv-mini
 source .venv-mini/bin/activate
 python -m pip install -e '.[mini]'
+hf auth login
 dots.scribe-mini meeting.wav --device cpu --output transcript.json
 ```
 
@@ -38,6 +41,7 @@ For a single recording on an NVIDIA GPU, install the separate vLLM 0.35.0 enviro
 python3.12 -m venv .venv-mini-vllm
 source .venv-mini-vllm/bin/activate
 python -m pip install -e '.[mini-vllm]'
+hf auth login
 VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
 ```
 
