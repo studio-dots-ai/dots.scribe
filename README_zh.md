@@ -6,7 +6,7 @@
 
 <h3>直面鸡尾酒会难题：多说话人语音转写与日志</h3>
 
-<p><b>dots.scribe-mini</b> · 离线 vLLM 可一次转写 <b>40 分钟</b>会议</p>
+<p><b>dots.scribe-mini</b> · 单次可转写<a href="#mini-40min">最长 <b>40 分钟</b>的音频</a></p>
 
 <p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-BF16-624AFF.svg" alt="dots.scribe-mini BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
