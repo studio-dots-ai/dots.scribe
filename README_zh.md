@@ -24,7 +24,7 @@
 
 ## 最新动态
 
-- **2026-12-23** · [dots.scribe-mini（1.7B 系列，BF16）](https://huggingface.co/dots-studio/dots.scribe-mini) 已发布，支持在 CPU 或 CUDA 上本地转写中英文多人会议。六组会议宏平均 cpWER/cpCER 为 **15.01%**，DER 为 **6.17%**。[快速上手](#mini) · [与 30B 和 Nemotron 3.5 Transcribe 对比](#mini-benchmarks)
+- **2026-12-23** · [dots.scribe-mini（1.7B 系列，BF16）](https://huggingface.co/dots-studio/dots.scribe-mini) 已发布，支持在 CPU 或 CUDA 上本地转写中英文多人会议。六组会议宏平均 cpWER/cpCER 为 **15.01%**，DER 为 **6.17%**。[快速上手](#mini) · [与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
 - **2026-12-22** · 正式发布 [dots.scribe 技术报告](docs/dots_scribe_technical_report.pdf)，完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
 - **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
 
@@ -49,13 +49,13 @@
 
 <a id="mini-benchmarks"></a>
 
-### dots.scribe-mini vs. dots.scribe 30B vs. Nemotron 3.5 Transcribe
+### Mini、30B、MOSS 与 Nemotron 3.5 Transcribe
 
-![dots.scribe-mini, dots.scribe 30B, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
+![dots.scribe-mini, dots.scribe 30B, MOSS-Transcribe-Diarize, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
 
 在 160 场 NOTSOFAR-1 单通道盲测中，Mini 的持续叠讲召回率最高（93.10%），30B 的转写错误率和说话人分离错误率最低（cpWER 22.50%，DER 5.43%）。
 
-Mini 使用 vLLM、BF16、JSON 约束解码与防复读策略。Nemotron 的 cpWER/cpCER 取自不含时间戳的转写，分离与叠讲指标来自内置 Sortformer。[完整数据与评测口径](docs/MINI.md#results)
+Mini 使用 **vLLM BF16 + XGrammar + AntiRep**。在六组会议上，Mini 和 MOSS-Transcribe-Diarize 的宏平均 DER 分别为 **6.17%** 和 **9.44%**。Nemotron 的 cpWER/cpCER 取自不含时间戳的转写，分离与叠讲指标来自内置 Sortformer。[完整数据与评测口径](docs/MINI.md#results)
 
 ### dots.scribe 30B 原始评测
 
@@ -92,6 +92,17 @@ dots.scribe-mini meeting.wav --device cpu --output transcript.json
 ```
 
 支持 BF16 的 NVIDIA GPU 可将参数改为 `--device cuda`。Mini 直接使用 Transformers，输入和输出共享 81,920 个 token。[推理说明](docs/MINI.md)
+
+#### Mini 的 vLLM 离线推理
+
+另建 Python 3.12 环境，安装 Mini 专用的 vLLM 依赖。该入口使用 BF16、TM2S、XGrammar 和 AntiRep。
+
+```bash
+python3.12 -m venv .venv-mini-vllm
+source .venv-mini-vllm/bin/activate
+python -m pip install -e '.[mini-vllm]'
+VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
+```
 
 ### dots.scribe 30B · BF16 / FP8
 

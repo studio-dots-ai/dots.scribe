@@ -18,7 +18,7 @@ MODEL_ID = "dots-studio/dots.scribe-mini"
 STOP_IDS = [151643, 151645]
 
 
-def mini_prompt(frames: int) -> tuple[str, int]:
+def audio_span(frames: int) -> tuple[str, int]:
     """Place integer seconds among Mini's audio slots using its training layout."""
     if frames <= 0:
         raise ValueError("No audio frames")
@@ -36,13 +36,21 @@ def mini_prompt(frames: int) -> tuple[str, int]:
         parts.extend([AUDIO_PAD_TOKEN * (index - previous), str(second)])
         previous = index
     parts.append(AUDIO_PAD_TOKEN * (slots - previous))
+    return "".join(parts), slots
+
+
+def chat_prompt(span: str) -> str:
     system, user = load_prompts()
-    prompt = (
+    return (
         f"<|im_start|>system\n{system}<|im_end|>\n"
-        f"<|im_start|>user\n<|audio_start|>{''.join(parts)}<|audio_end|>{user}<|im_end|>\n"
+        f"<|im_start|>user\n<|audio_start|>{span}<|audio_end|>{user}<|im_end|>\n"
         "<|im_start|>assistant\n"
     )
-    return prompt, slots
+
+
+def mini_prompt(frames: int) -> tuple[str, int]:
+    span, slots = audio_span(frames)
+    return chat_prompt(span), slots
 
 
 def checked_result(raw: str, duration: float, model: str) -> TranscriptionResult:

@@ -24,7 +24,7 @@
 
 ## Latest Update
 
-- **2026-12-23** · Released [dots.scribe-mini (1.7B series, BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) for local multi-speaker transcription on CPU or CUDA. Mini averaged **15.01% cpWER/cpCER** and **6.17% DER** across six meeting splits. [Run Mini](#mini) · [Compare with 30B and Nemotron 3.5 Transcribe](#mini-benchmarks)
+- **2026-12-23** · Released [dots.scribe-mini (1.7B series, BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) for local multi-speaker transcription on CPU or CUDA. Mini averaged **15.01% cpWER/cpCER** and **6.17% DER** across six meeting splits. [Run Mini](#mini) · [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
 - **2026-12-22** · Released the [dots.scribe Technical Report](docs/dots_scribe_technical_report.pdf), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
 - **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
 
@@ -49,13 +49,13 @@
 
 <a id="mini-benchmarks"></a>
 
-### dots.scribe-mini vs. dots.scribe 30B vs. Nemotron 3.5 Transcribe
+### Mini, 30B, MOSS and Nemotron 3.5 Transcribe
 
-![dots.scribe-mini, dots.scribe 30B, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
+![dots.scribe-mini, dots.scribe 30B, MOSS-Transcribe-Diarize, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
 
 On 160 blind single-channel NOTSOFAR-1 sessions, Mini had the highest sustained overlap recall (93.10%). dots.scribe 30B had the lowest cpWER (22.50%) and DER (5.43%).
 
-Mini used vLLM, BF16, constrained JSON and repetition control. Nemotron used untimed turns for cpWER/cpCER and its native Sortformer for diarization and overlap. [Results and evaluation setup](docs/MINI.md#results)
+Mini used **vLLM BF16 + XGrammar + AntiRep**. Across six meeting splits, macro DER was **6.17%** for Mini and **9.44%** for MOSS-Transcribe-Diarize. Nemotron used untimed turns for cpWER/cpCER and its native Sortformer for diarization and overlap. [Results and evaluation setup](docs/MINI.md#results)
 
 ### Original dots.scribe 30B evaluation
 
@@ -92,6 +92,17 @@ dots.scribe-mini meeting.wav --device cpu --output transcript.json
 ```
 
 Use `--device cuda` on a BF16-capable NVIDIA GPU. Mini runs directly in Transformers and shares 81,920 tokens across input and output. [Inference guide](docs/MINI.md)
+
+#### Offline vLLM inference for Mini
+
+Use a separate Python 3.12 environment with the Mini vLLM dependencies. This path uses BF16, TM2S, XGrammar and AntiRep.
+
+```bash
+python3.12 -m venv .venv-mini-vllm
+source .venv-mini-vllm/bin/activate
+python -m pip install -e '.[mini-vllm]'
+VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
+```
 
 ### dots.scribe 30B · BF16 / FP8
 

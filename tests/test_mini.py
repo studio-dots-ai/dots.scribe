@@ -82,3 +82,27 @@ def test_overlap_and_clip_end():
 def test_no_partial_results(raw):
     with pytest.raises(ValueError):
         checked_result(raw, 2, "mini")
+
+
+def test_vllm_placeholder_expansion_matches_transformers():
+    from dots_scribe.mini import audio_span, chat_prompt
+
+    for frames in (77, 200, 201, 999, 3900, 60001):
+        span, count = audio_span(frames)
+        expanded = chat_prompt(PAD).replace(PAD, span)
+        assert (expanded, count) == mini_prompt(frames)
+        assert span.startswith("0" + PAD)
+        assert span.count(PAD) == count
+
+
+def test_guard_skips_prefill_and_penalizes_only_loop_continuation():
+    import numpy as np
+
+    guard = TextGuard(Tokens())
+    scores = np.zeros((1, 16))
+    guard(np.array([[1, 3, 4, 4, 4, 4]]), scores)
+    assert not guard.ids
+    for token in [1, 3, 4, 4, 4, 4]:
+        guard(np.array([[token]]), scores)
+    assert scores[0, 4] == -50
+    assert np.count_nonzero(scores) == 1

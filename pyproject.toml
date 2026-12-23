@@ -52,6 +52,10 @@ long-audio = [
     "scipy>=1.11.0",
     "huggingface-hub>=0.25.0",
 ]
+mini-vllm = [
+    "vllm==0.35.0",
+    "librosa>=0.10.2",
+]
 mini = [
     "qwen-asr==0.0.6",
     "torch>=2.6.0",
