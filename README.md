@@ -14,9 +14,9 @@
 
 <p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM_Mini-0.35.0-624AFF.svg" alt="vLLM Mini 0.35.0"> <img src="https://img.shields.io/badge/vLLM_30B-0.32.0-orange.svg" alt="vLLM 30B 0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
 
-<p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="Try FP8 on Hugging Face Spaces"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="Interactive demo"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="Technical Report (PDF)"></a></p>
+<p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="Try FP8 on Hugging Face Spaces"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="Interactive demo"></a> <a href="https://arxiv.org/pdf/2612.37240"><img src="https://img.shields.io/badge/arXiv-2612.37240-B31B1B.svg" alt="arXiv:2612.37240"></a></p>
 
-**[Benchmarks](#benchmarks)** · **[Quick Start](#quick-start)** · **[Output](#output)** · **[How TM2S Works](#how-tm2s-works)** · **[Docs](docs/USAGE.md)** · **[Technical Report](docs/dots_scribe_technical_report.pdf)**
+**[Benchmarks](#benchmarks)** · **[Quick Start](#quick-start)** · **[Output](#output)** · **[How TM2S Works](#how-tm2s-works)** · **[Docs](docs/USAGE.md)** · **[Technical Report](https://arxiv.org/pdf/2612.37240)**
 
 <p><b>English</b> | <a href="README_zh.md">简体中文</a></p>
 
@@ -27,7 +27,7 @@
 ## Latest Update
 
 - **2026-12-23** · **[dots.scribe-mini (BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) is now available.** Mini is based on [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). We distilled knowledge from [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) into Mini, then trained it using the same reinforcement learning approach as the 30B model. Mini averaged **14.88% cpWER/cpCER** and **6.26% DER** across six meeting splits. [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
-- **2026-12-22** · Released the [dots.scribe Technical Report](docs/dots_scribe_technical_report.pdf), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
+- **2026-12-22** · Released the [dots.scribe Technical Report](https://arxiv.org/pdf/2612.37240) (`arXiv:2612.37240`), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
 - **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
 
 ## Benchmarks
@@ -230,10 +230,14 @@ The four runtime conditions for exact training/serving parity are listed in [doc
 ## Citation
 
 ```bibtex
-@misc{dots_scribe_2026,
-  title  = {dots.scribe Technical Report},
-  author = {dots.scribe Team},
-  year   = {2026}
+@misc{ma2026dotsscribetechnicalreport,
+  title         = {dots.scribe Technical Report},
+  author        = {Yufeng Ma and Jing Peng and Junfeng Tian and Da Zheng and Bohan Li and Hankun Wang and Shi Lian and Changtao Li and Chiyang Zeng and Yun Xing and Yun Tian and La Mi and Hongye Luan and Colin Zhang and Shuai Wang and Kai Yu},
+  year          = {2026},
+  eprint        = {2612.37240},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SD},
+  url           = {https://arxiv.org/pdf/2612.37240}
 }
 ```
 
