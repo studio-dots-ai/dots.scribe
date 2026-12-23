@@ -26,7 +26,7 @@
 
 ## 最新动态
 
-- **2026-12-23** · **dots.scribe-mini（BF16）** 基于 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) 微调而来，**即将开放下载。** 现在可以[申请提前访问](https://huggingface.co/dots-studio/dots.scribe-mini)，我们会逐一审核。六组会议宏平均 cpWER/cpCER 为 **15.01%**，DER 为 **6.17%**。[与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
+- **2026-12-23** · **dots.scribe-mini（BF16）即将开放下载。** Mini 基于 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)，以 [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) 为教师模型进行知识蒸馏，随后沿用 30B 模型的强化学习方法进行训练。现在可以[申请提前访问](https://huggingface.co/dots-studio/dots.scribe-mini)，我们会逐一审核。六组会议宏平均 cpWER/cpCER 为 **15.01%**，DER 为 **6.17%**。[与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
 - **2026-12-22** · 正式发布 [dots.scribe 技术报告](docs/dots_scribe_technical_report.pdf)，完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
 - **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
 
