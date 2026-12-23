@@ -1,10 +1,12 @@
-# dots.scribe-mini · Coming Soon
+# dots.scribe-mini · BF16
 
-[Request early access on Hugging Face](https://huggingface.co/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
+[BF16 weights on Hugging Face](https://huggingface.co/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
 
 Mini transcribes a single recording locally, including speaker labels and start and end times in seconds. Mini is based on [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). We distilled knowledge from [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) into Mini, then trained it using the same reinforcement learning approach as the 30B model. The full BF16 checkpoint includes the audio encoder and contains approximately 2.35 billion parameters (4.70 GB).
 
-We review access requests manually. After approval, sign in with the same Hugging Face account before running either inference path. If you already have a local copy, use `--model` to point to it.
+If you have an older local copy, download the weights from `main` again and pass `--model ./dots.scribe-mini` to use the updated directory.
+
+`model.safetensors` SHA-256 · `519dff27b7201d603511f6ff4b0147b9ada6efac99f99fed66ba0f10db73cb82`
 
 ## Run locally
 
@@ -14,7 +16,6 @@ Use a separate Python 3.12 environment for Mini. Its Transformers dependency dif
 python3.12 -m venv .venv-mini
 source .venv-mini/bin/activate
 python -m pip install -e '.[mini]'
-hf auth login
 dots.scribe-mini meeting.wav --device cpu --output transcript.json
 ```
 
@@ -41,7 +42,6 @@ For a single recording on an NVIDIA GPU, install the separate vLLM 0.35.0 enviro
 python3.12 -m venv .venv-mini-vllm
 source .venv-mini-vllm/bin/activate
 python -m pip install -e '.[mini-vllm]'
-hf auth login
 VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
 ```
 
@@ -49,7 +49,7 @@ Use a dedicated process for this command. It temporarily adapts the Qwen3-ASR au
 
 ### 40-minute meetings
 
-The offline vLLM command above supports up to **40 minutes in one pass** with its default settings. We tested a 40-minute clip on an NVIDIA L20Z using BF16, XGrammar and AntiRep.
+The offline vLLM command above supports up to **40 minutes in one pass** with its default settings. In a separate BF16 evaluation with XGrammar and AntiRep, all 12 meetings lasting 31–40 minutes finished without truncation. The speaker count matched the reference in 11 of 12 meetings.
 
 | Recording length | Encoder cache setting | Default output budget |
 | --- | --- | ---: |
@@ -66,11 +66,11 @@ All values are percentages. Lower cpWER/cpCER and DER are better. Higher overlap
 
 | Evaluation | Model | cpWER/cpCER ↓ | DER@0.25s ↓ | Overlap F1 ↑ | SOR@0.6s ↑ |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Six splits | dots.scribe-mini | 15.01 | **6.17** | **78.25** | 84.22 |
+| Six splits | dots.scribe-mini | 14.88 | **6.26** | **77.10** | 81.42 |
 | Six splits | dots.scribe 30B | **14.31** | 6.28 | 76.00 | **84.57** |
 | Six splits | MOSS-Transcribe-Diarize | 15.62 | 9.44 | 61.26 | 60.76 |
 | Six splits | Nemotron 3.5 Transcribe | 29.10 | 12.58 | 67.97 | 63.45 |
-| NOTSOFAR-1 | dots.scribe-mini | 25.20 | 6.99 | **86.90** | **93.10** |
+| NOTSOFAR-1 | dots.scribe-mini | 24.67 | 6.26 | **87.20** | **93.02** |
 | NOTSOFAR-1 | dots.scribe 30B | **22.50** | **5.43** | 85.19 | 91.90 |
 | NOTSOFAR-1 | MOSS-Transcribe-Diarize | 28.20 | 11.09 | 66.57 | 57.48 |
 | NOTSOFAR-1 | Nemotron 3.5 Transcribe | 25.68 | 6.67 | 81.48 | 85.41 |
@@ -89,13 +89,13 @@ The [overview chart](../assets/benchmark_overview.png) uses tcpWER for English a
 
 | Mini evaluation | Recordings | cpWER/cpCER ↓ | tcpWER/tcpCER@5s ↓ |
 | --- | ---: | ---: | ---: |
-| AMI Short | 602 | 13.36% | 13.78% |
-| AliMeeting Short | 737 | 17.97% | 18.21% |
-| AISHELL-4 Short | 824 | 14.83% | 15.01% |
-| AMI Long | 56 | 12.44% | 13.18% |
-| AliMeeting Long | 60 | 15.75% | 16.05% |
-| AISHELL-4 Long | 80 | 15.70% | 16.29% |
-| **Six-split macro** | **2,359** | **15.01%** | **15.42%** |
-| **NOTSOFAR-1 blind** | **160** | **25.20%** | **26.12%** |
+| AMI Short | 602 | 13.27% | 13.62% |
+| AliMeeting Short | 737 | 17.84% | 18.09% |
+| AISHELL-4 Short | 824 | 15.03% | 15.18% |
+| AMI Long | 56 | 12.35% | 12.92% |
+| AliMeeting Long | 60 | 15.71% | 15.91% |
+| AISHELL-4 Long | 80 | 15.09% | 15.66% |
+| **Six-split macro** | **2,359** | **14.88%** | **15.23%** |
+| **NOTSOFAR-1 blind** | **160** | **24.67%** | **25.56%** |
 
 For Nemotron, the overview uses the timestamped CTC output on the six bilingual splits. Its NOTSOFAR-1 output has no timestamps, so we leave that tcpWER entry unscored.

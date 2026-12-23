@@ -6,9 +6,9 @@
 
 <h3>直面鸡尾酒会难题：多说话人语音转写与日志</h3>
 
-<p><b>dots.scribe-mini · Coming Soon</b> · <a href="https://huggingface.co/dots-studio/dots.scribe-mini">在 Hugging Face 申请访问</a></p>
+<p><b>dots.scribe-mini</b> · 离线 vLLM 可一次转写 <b>40 分钟</b>会议</p>
 
-<p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini_1.7B-Coming_Soon-624AFF.svg" alt="dots.scribe-mini 1.7B Coming Soon"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
+<p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-BF16-624AFF.svg" alt="dots.scribe-mini BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
 <p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-30B_BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
@@ -22,11 +22,11 @@
 
 </div>
 
-> **CHiME-8 NOTSOFAR-1 盲测** · Mini 的持续叠讲召回率为 **93.10%**。30B 的持续叠讲召回率为 **91.90%**，DER 为 **5.43%**。[评测总览](#评测表现) · [Mini 对比结果](#mini-benchmarks)
+> **CHiME-8 NOTSOFAR-1 盲测** · Mini 的持续叠讲召回率为 **93.02%**。30B 的持续叠讲召回率为 **91.90%**，DER 为 **5.43%**。[评测总览](#评测表现) · [Mini 对比结果](#mini-benchmarks)
 
 ## 最新动态
 
-- **2026-12-23** · **dots.scribe-mini（BF16）即将开放下载。** Mini 基于 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)，以 [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) 为教师模型进行知识蒸馏，随后沿用 30B 模型的强化学习方法进行训练。现在可以[申请提前访问](https://huggingface.co/dots-studio/dots.scribe-mini)，我们会逐一审核。六组会议宏平均 cpWER/cpCER 为 **15.01%**，DER 为 **6.17%**。[与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
+- **2026-12-23** · **[dots.scribe-mini（BF16）](https://huggingface.co/dots-studio/dots.scribe-mini) 已开放下载。** Mini 基于 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)，以 [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) 为教师模型进行知识蒸馏，随后沿用 30B 模型的强化学习方法进行训练。六组会议宏平均 cpWER/cpCER 为 **14.88%**，DER 为 **6.26%**。[与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
 - **2026-12-22** · 正式发布 [dots.scribe 技术报告](docs/dots_scribe_technical_report.pdf)，完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
 - **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
 
@@ -37,9 +37,9 @@
 | 评测集 | 模型 | tcp@5s ↓ | DER@0.25s ↓ | SOR@0.6s ↑ |
 | --- | --- | ---: | ---: | ---: |
 | 中英文会议六组宏平均 | dots.scribe 30B | **14.62%** | 6.28% | **84.57%** |
-| 中英文会议六组宏平均 | dots.scribe-mini | 15.42% | **6.17%** | 84.22% |
+| 中英文会议六组宏平均 | dots.scribe-mini | 15.23% | **6.26%** | 81.42% |
 | NOTSOFAR-1 | dots.scribe 30B | **23.25%** | **5.43%** | 91.90% |
-| NOTSOFAR-1 | dots.scribe-mini | 26.12% | 6.99% | **93.10%** |
+| NOTSOFAR-1 | dots.scribe-mini | 25.56% | 6.26% | **93.02%** |
 
 Mini 均使用 **vLLM BF16 + XGrammar + AntiRep**。六组成绩取 AMI、AliMeeting 和 AISHELL-4 长短会议的宏平均，共 2,359 条音频。NOTSOFAR-1 包含 160 场单通道盲测会议。`tcp@5s` 采用 5 秒时间约束，英文按词、中文按字计错。持续叠讲召回率（SOR）统计持续至少 600 ms 的叠讲事件中，时间覆盖率达到 50% 的比例。
 
@@ -68,17 +68,14 @@ Mini 均使用 **vLLM BF16 + XGrammar + AntiRep**。六组成绩取 AMI、AliMee
 
 ### dots.scribe-mini · CPU / CUDA
 
-**提前访问** · 请先登录 Hugging Face 并[申请访问 Mini](https://huggingface.co/dots-studio/dots.scribe-mini)。申请通过后，用同一账号登录下方推理环境即可下载权重。
-
 Mini 的 Transformers 和离线 vLLM 入口均默认启用 **XGrammar**（约束 JSON 结构）和 **AntiRep**（抑制复读），无需额外开关。
 
-用独立的 Python 3.12 环境，在本仓库根目录执行以下命令。获批后首次运行会下载 4.70 GB 权重，音频在本地处理。
+用独立的 Python 3.12 环境，在本仓库根目录执行以下命令。首次运行会下载 4.70 GB 权重，音频在本地处理。
 
 ```bash
 python3.12 -m venv .venv-mini
 source .venv-mini/bin/activate
 python -m pip install -e '.[mini]'
-hf auth login
 dots.scribe-mini meeting.wav --device cpu --output transcript.json
 ```
 
@@ -94,7 +91,6 @@ dots.scribe-mini meeting.wav --device cpu --output transcript.json
 python3.12 -m venv .venv-mini-vllm
 source .venv-mini-vllm/bin/activate
 python -m pip install -e '.[mini-vllm]'
-hf auth login
 VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
 ```
 
@@ -217,9 +213,9 @@ dots.scribe --backend hf --model-name-or-path ./dots.scribe-bf16 --audio sample.
 
 ![dots.scribe-mini, dots.scribe 30B, MOSS-Transcribe-Diarize, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
 
-上图转写指标采用不带时间约束的 cpWER/cpCER。在 160 场 NOTSOFAR-1 单通道盲测中，Mini 的持续叠讲召回率最高（93.10%），30B 的转写错误率和说话人分离错误率最低（cpWER 22.50%，DER 5.43%）。
+上图转写指标采用不带时间约束的 cpWER/cpCER。在 160 场 NOTSOFAR-1 单通道盲测中，Mini 的持续叠讲召回率最高（93.02%），30B 的转写错误率和说话人分离错误率最低（cpWER 22.50%，DER 5.43%）。
 
-Mini 使用 **vLLM BF16 + XGrammar + AntiRep**。在六组会议上，Mini 和 MOSS-Transcribe-Diarize 的宏平均 DER 分别为 **6.17%** 和 **9.44%**。Nemotron 的 cpWER/cpCER 取自不含时间戳的转写，分离与叠讲指标来自内置 Sortformer。[完整数据与评测口径](docs/MINI.md#results)
+Mini 使用 **vLLM BF16 + XGrammar + AntiRep**。在六组会议上，Mini 和 MOSS-Transcribe-Diarize 的宏平均 DER 分别为 **6.26%** 和 **9.44%**。Nemotron 的 cpWER/cpCER 取自不含时间戳的转写，分离与叠讲指标来自内置 Sortformer。[完整数据与评测口径](docs/MINI.md#results)
 
 ## TM2S 工作原理
 
