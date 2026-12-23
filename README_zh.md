@@ -8,9 +8,11 @@
 
 <p><i>高召回重叠语音检出 — 盲测 <b>CHiME-8 NOTSOFAR-1</b> 达 <b>91.9% 持续重叠召回率 / 5.4% DER</b>。</i></p>
 
-<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/Mini-1.7B-624AFF.svg" alt="dots.scribe-mini 1.7B"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 权重"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 权重"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+<p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-1.7B_BF16-624AFF.svg" alt="dots.scribe-mini 1.7B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
-<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-30B_BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM_Mini-0.35.0-624AFF.svg" alt="vLLM Mini 0.35.0"> <img src="https://img.shields.io/badge/vLLM_30B-0.32.0-orange.svg" alt="vLLM 30B 0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
 
 <p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="在 Hugging Face Space 体验 FP8"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="交互演示"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="技术报告 (PDF)"></a></p>
 
@@ -43,7 +45,7 @@
 - 🎙️ **高召回重叠语音检出**：面对真实会议中的插话与叠讲，为同时发言的说话人输出独立且时间重叠的片段（**CHiME-8 NOTSOFAR-1** 持续重叠召回率 **91.90%**；6 个会议集 **84.57%**），单次推理覆盖中、英、粤语与语码转换。
 - ⏱️ **TM2S 时间锚定**：在音频 token 序列内交错插入整秒文本锚点，为长音频提供密集时间参照。
 - 🧾 **严格 JSON，多格式导出**：经校验的 `{speaker_count, segments[]}` 契约，内置 `RTTM`、`SRT`、`VTT` 导出。
-- 🚀 **统一推理服务**：BF16 和 FP8 共用 vLLM `0.32.0` 启动器和 TM2S 插件，也支持可选的 Transformers 本地推理。
+- 🚀 **30B 推理服务**　BF16 和 FP8 共用 vLLM `0.32.0` 启动器和 TM2S 插件，也支持可选的 Transformers 本地推理。
 
 ## 评测表现
 
@@ -52,6 +54,8 @@
 ### Mini、30B、MOSS 与 Nemotron 3.5 Transcribe
 
 ![dots.scribe-mini, dots.scribe 30B, MOSS-Transcribe-Diarize, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
+
+**DER 评测口径**　六组会议使用 `final600` 参考标注，仅对单人发言内的停顿按 600 ms 阈值做规范化。NOTSOFAR-1 使用未经修改的官方标注。两项评测均计入叠讲，参考标注边界前后各 250 ms 不计分。
 
 在 160 场 NOTSOFAR-1 单通道盲测中，Mini 的持续叠讲召回率最高（93.10%），30B 的转写错误率和说话人分离错误率最低（cpWER 22.50%，DER 5.43%）。
 

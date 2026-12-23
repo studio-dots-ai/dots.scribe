@@ -58,7 +58,9 @@ All values are percentages. Lower cpWER/cpCER and DER are better. Higher overlap
 | NOTSOFAR-1 | MOSS-Transcribe-Diarize | 28.20 | 11.09 | 66.57 | 57.48 |
 | NOTSOFAR-1 | Nemotron 3.5 Transcribe | 25.68 | 6.67 | 81.48 | 85.41 |
 
-The first three rows are unweighted averages across short and long splits of AMI, AliMeeting and AISHELL-4 (2,359 clips). We use cpWER for English and cpCER for Mandarin. NOTSOFAR-1 uses pooled single-channel blind evaluation over 160 English sessions. SOR measures the share of overlap events lasting at least 600 ms with at least 50% coverage.
+The first four rows are unweighted averages across short and long splits of AMI, AliMeeting and AISHELL-4 (2,359 clips). We use cpWER for English and cpCER for Mandarin. NOTSOFAR-1 uses pooled single-channel blind evaluation over 160 English sessions. SOR measures the share of overlap events lasting at least 600 ms with at least 50% coverage.
+
+**DER scoring.** The six meeting splits use `final600`, which normalizes pauses within single-speaker spans at a 600 ms threshold. NOTSOFAR-1 uses the unmodified official reference. Both evaluations include overlapping speech and use a ±250 ms collar around reference boundaries.
 
 Mini scores come from the BF16 vLLM evaluation with XGrammar JSON constraints and AntiRep. The local Transformers example can produce different results. The 30B scores come from the original dots.scribe evaluation. For [NVIDIA Nemotron 3.5 Transcribe](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B) at revision `9d8cd6b7`, we used untimed speaker turns for cpWER/cpCER and the built-in Sortformer for diarization and overlap. The table reports no time-constrained WER.
 
