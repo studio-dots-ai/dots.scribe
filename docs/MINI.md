@@ -2,7 +2,7 @@
 
 [Request early access on Hugging Face](https://huggingface.co/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
 
-Mini transcribes a single recording locally, including speaker labels and start and end times in seconds. It is derived from [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). The full BF16 checkpoint includes the audio encoder and contains approximately 2.35 billion parameters (4.70 GB).
+Mini transcribes a single recording locally, including speaker labels and start and end times in seconds. Mini is based on [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). We distilled knowledge from [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) into Mini, then trained it using the same reinforcement learning approach as the 30B model. The full BF16 checkpoint includes the audio encoder and contains approximately 2.35 billion parameters (4.70 GB).
 
 We review access requests manually. After approval, sign in with the same Hugging Face account before running either inference path. If you already have a local copy, use `--model` to point to it.
 
