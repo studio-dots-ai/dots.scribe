@@ -8,9 +8,11 @@
 
 <p><i>高召回重叠语音检出 — 盲测 <b>CHiME-8 NOTSOFAR-1</b> 达 <b>91.9% 持续重叠召回率 / 5.4% DER</b>。</i></p>
 
-<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_BF16-dots.scribe-blue.svg" alt="BF16 权重"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/%F0%9F%A4%97_FP8-dots.scribe--fp8-teal.svg" alt="FP8 权重"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+<p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-1.7B_BF16-624AFF.svg" alt="dots.scribe-mini 1.7B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
-<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM-v0.32.0-orange.svg" alt="vLLM v0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-30B_BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+
+<p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM_Mini-0.35.0-624AFF.svg" alt="vLLM Mini 0.35.0"> <img src="https://img.shields.io/badge/vLLM_30B-0.32.0-orange.svg" alt="vLLM 30B 0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
 
 <p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="在 Hugging Face Space 体验 FP8"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="交互演示"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="技术报告 (PDF)"></a></p>
 
@@ -24,6 +26,7 @@
 
 ## 最新动态
 
+- **2026-12-23** · [dots.scribe-mini（1.7B 系列，BF16）](https://huggingface.co/dots-studio/dots.scribe-mini) 已发布，支持在 CPU 或 CUDA 上本地转写中英文多人会议。六组会议宏平均 cpWER/cpCER 为 **15.01%**，DER 为 **6.17%**。[快速上手](#mini) · [与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
 - **2026-12-22** · 正式发布 [dots.scribe 技术报告](docs/dots_scribe_technical_report.pdf)，完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
 - **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
 
@@ -42,9 +45,23 @@
 - 🎙️ **高召回重叠语音检出**：面对真实会议中的插话与叠讲，为同时发言的说话人输出独立且时间重叠的片段（**CHiME-8 NOTSOFAR-1** 持续重叠召回率 **91.90%**；6 个会议集 **84.57%**），单次推理覆盖中、英、粤语与语码转换。
 - ⏱️ **TM2S 时间锚定**：在音频 token 序列内交错插入整秒文本锚点，为长音频提供密集时间参照。
 - 🧾 **严格 JSON，多格式导出**：经校验的 `{speaker_count, segments[]}` 契约，内置 `RTTM`、`SRT`、`VTT` 导出。
-- 🚀 **统一推理服务**：BF16 和 FP8 共用 vLLM `0.32.0` 启动器和 TM2S 插件，也支持可选的 Transformers 本地推理。
+- 🚀 **30B 推理服务**　BF16 和 FP8 共用 vLLM `0.32.0` 启动器和 TM2S 插件，也支持可选的 Transformers 本地推理。
 
 ## 评测表现
+
+<a id="mini-benchmarks"></a>
+
+### Mini、30B、MOSS 与 Nemotron 3.5 Transcribe
+
+![dots.scribe-mini, dots.scribe 30B, MOSS-Transcribe-Diarize, Nemotron 3.5 Transcribe](assets/benchmark_mini.png)
+
+**DER 评测口径**　六组会议使用 `final600` 参考标注，仅对单人发言内的停顿按 600 ms 阈值做规范化。NOTSOFAR-1 使用未经修改的官方标注。两项评测均计入叠讲，参考标注边界前后各 250 ms 不计分。
+
+在 160 场 NOTSOFAR-1 单通道盲测中，Mini 的持续叠讲召回率最高（93.10%），30B 的转写错误率和说话人分离错误率最低（cpWER 22.50%，DER 5.43%）。
+
+Mini 使用 **vLLM BF16 + XGrammar + AntiRep**。在六组会议上，Mini 和 MOSS-Transcribe-Diarize 的宏平均 DER 分别为 **6.17%** 和 **9.44%**。Nemotron 的 cpWER/cpCER 取自不含时间戳的转写，分离与叠讲指标来自内置 Sortformer。[完整数据与评测口径](docs/MINI.md#results)
+
+### dots.scribe 30B 原始评测
 
 在无滑动窗口、无外部聚类模块的端到端评测下，覆盖 **CHiME-8 NOTSOFAR-1** 官方单通道盲测集（160 场会议）与中英双语长短会议集（AMI、AliMeeting、AISHELL-4 共 6 个切分、2,359 条录音）。为量化真实叠讲场景下的可用性，我们提出**持续重叠语音召回率（`SOR@0.6s`）**——统计时长 ≥600 ms 的真实重叠区间中被预测重叠覆盖 ≥50% 的比例：
 
@@ -64,6 +81,34 @@
 以上指标来自原始评测。权重精度和推理环境可能影响说话人数与时间戳，比较结果时请同时记录这两项配置。
 
 ## 快速开始
+
+<a id="mini"></a>
+
+### dots.scribe-mini · CPU / CUDA
+
+用独立的 Python 3.12 环境，在本仓库根目录执行以下命令。首次运行自动下载 4.70 GB 权重，音频在本地处理。
+
+```bash
+python3.12 -m venv .venv-mini
+source .venv-mini/bin/activate
+python -m pip install -e '.[mini]'
+dots.scribe-mini meeting.wav --device cpu --output transcript.json
+```
+
+支持 BF16 的 NVIDIA GPU 可将参数改为 `--device cuda`。Mini 直接使用 Transformers，输入和输出共享 81,920 个 token。[推理说明](docs/MINI.md)
+
+#### Mini 的 vLLM 离线推理
+
+另建 Python 3.12 环境，安装 Mini 专用的 vLLM 依赖。该入口使用 BF16、TM2S、XGrammar 和 AntiRep。
+
+```bash
+python3.12 -m venv .venv-mini-vllm
+source .venv-mini-vllm/bin/activate
+python -m pip install -e '.[mini-vllm]'
+VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
+```
+
+### dots.scribe 30B · BF16 / FP8
 
 > [!IMPORTANT]
 > **默认单次最多 20 分钟。** `dots.scribe-serve` 为 BF16 和 FP8 设置每段 1,200 秒、50 MiB 的上限。[FP8 已实测单次转写 20 分钟](docs/USAGE_zh.md#fp8-单次转写-20-分钟)。更长录音可使用实验性的 [`--long-audio`](docs/USAGE_zh.md#小时级长音频处理) 分块并对齐说话人，详见 [Issue #1](https://github.com/studio-dots-ai/dots.scribe/issues/1)。
