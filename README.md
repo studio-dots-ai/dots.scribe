@@ -26,7 +26,7 @@
 
 ## Latest Update
 
-- **2026-12-23** · **dots.scribe-mini (1.7B series, BF16) is coming soon.** [Request early access](https://huggingface.co/dots-studio/dots.scribe-mini). We review each request manually. Mini averaged **15.01% cpWER/cpCER** and **6.17% DER** across six meeting splits. [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
+- **2026-12-23** · **dots.scribe-mini (BF16)**, fine-tuned from [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B), **is coming soon.** [Request early access](https://huggingface.co/dots-studio/dots.scribe-mini). We review each request manually. Mini averaged **15.01% cpWER/cpCER** and **6.17% DER** across six meeting splits. [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
 - **2026-12-22** · Released the [dots.scribe Technical Report](docs/dots_scribe_technical_report.pdf), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
 - **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
 
