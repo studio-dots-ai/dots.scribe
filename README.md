@@ -6,9 +6,9 @@
 
 <h3>Solving the Cocktail Party: Multi-Speaker ASR &amp; Diarization</h3>
 
-<p><i><b>dots.scribe-mini</b> transcribes <b>40-minute meetings</b> in one pass with offline vLLM</i></p>
+<p><b>dots.scribe-mini · Coming Soon</b> · <a href="https://huggingface.co/dots-studio/dots.scribe-mini">Request early access on Hugging Face</a></p>
 
-<p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-1.7B_BF16-624AFF.svg" alt="dots.scribe-mini 1.7B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
+<p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini_1.7B-Coming_Soon-624AFF.svg" alt="dots.scribe-mini 1.7B Coming Soon"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
 <p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face Collection"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-30B_BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
@@ -22,11 +22,11 @@
 
 </div>
 
-> **CHiME-8 NOTSOFAR-1** · Mini recalled **93.10%** of sustained overlap events. The 30B model achieved **91.90%** recall with **5.43% DER**. [Benchmark overview](#benchmarks) · [Run Mini on a 40-minute meeting](#mini-40min)
+> **CHiME-8 NOTSOFAR-1** · Mini recalled **93.10%** of sustained overlap events. The 30B model achieved **91.90%** recall with **5.43% DER**. [Benchmark overview](#benchmarks) · [Mini results](#mini-benchmarks)
 
 ## Latest Update
 
-- **2026-12-23** · Released [dots.scribe-mini (1.7B series, BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) for local multi-speaker transcription on CPU or CUDA. Mini averaged **15.01% cpWER/cpCER** and **6.17% DER** across six meeting splits. [Run Mini](#mini) · [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
+- **2026-12-23** · **dots.scribe-mini (1.7B series, BF16) is coming soon.** [Request early access](https://huggingface.co/dots-studio/dots.scribe-mini). We review each request manually. Mini averaged **15.01% cpWER/cpCER** and **6.17% DER** across six meeting splits. [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
 - **2026-12-22** · Released the [dots.scribe Technical Report](docs/dots_scribe_technical_report.pdf), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
 - **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
 
@@ -68,14 +68,17 @@ Mini scores use **vLLM BF16 + XGrammar + AntiRep**. The six splits cover short a
 
 ### dots.scribe-mini · CPU / CUDA
 
+**Early access** · Sign in to Hugging Face and [request access to Mini](https://huggingface.co/dots-studio/dots.scribe-mini). Once approved, use the same account with `hf auth login` before downloading the weights.
+
 Both Mini entry points enable **XGrammar** for JSON structure and **AntiRep** for repetition control by default. No extra flags are needed.
 
-From the repository root, use a separate Python 3.12 environment. The first run downloads 4.70 GB of weights. Audio stays local.
+From the repository root, use a separate Python 3.12 environment. The first run downloads 4.70 GB of weights after approval. Audio stays local.
 
 ```bash
 python3.12 -m venv .venv-mini
 source .venv-mini/bin/activate
 python -m pip install -e '.[mini]'
+hf auth login
 dots.scribe-mini meeting.wav --device cpu --output transcript.json
 ```
 
@@ -91,6 +94,7 @@ Use a separate Python 3.12 environment with the Mini vLLM dependencies. This pat
 python3.12 -m venv .venv-mini-vllm
 source .venv-mini-vllm/bin/activate
 python -m pip install -e '.[mini-vllm]'
+hf auth login
 VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
 ```
 
