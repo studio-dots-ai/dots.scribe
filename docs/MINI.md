@@ -47,18 +47,18 @@ VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav -
 
 Use a dedicated process for this command. It temporarily adapts the Qwen3-ASR audio placeholder expansion in that process and uses one greedy sequence with XGrammar and AntiRep. It accepts `--model` and `--max-new-tokens`. The model and KV cache must fit within the configured GPU memory budget.
 
-### 40-minute meetings
+### Segment length (20 minutes recommended, up to 40 minutes supported)
 
-The offline vLLM command above supports up to **40 minutes in one pass** with its default settings. In a separate BF16 evaluation with XGrammar and AntiRep, all 12 meetings lasting 31–40 minutes finished without truncation. The speaker count matched the reference in 11 of 12 meetings.
+The offline vLLM command above supports up to **40 minutes in one pass** with its default settings, but **we recommend 20-minute segments** because 40-minute evaluation is still incomplete across diverse audio domains. In a separate BF16 evaluation with XGrammar and AntiRep, all 12 standard meetings lasting 31–40 minutes finished without truncation and the speaker count matched the reference in 11 of 12 meetings; however, very long recordings with extended silences or dense speech may still repeat, stop early, or exhaust the output budget.
 
-| Recording length | Encoder cache setting | Default output budget |
-| --- | --- | ---: |
-| Up to 20 minutes | vLLM default | 22,000 tokens |
-| Over 20 minutes | `max_num_batched_tokens=40960` | 44,000 tokens |
+| Recording length | Encoder cache setting | Default output budget | Status |
+| --- | --- | ---: | --- |
+| Up to 20 minutes | vLLM default | 22,000 tokens | **Recommended** |
+| 20–40 minutes | `max_num_batched_tokens=40960` | 44,000 tokens | Up to 40 min (evaluation ongoing) |
 
 At 13 audio tokens per second, 40 minutes require 31,200 audio tokens. With the two-second time markers and prompt, the input takes about 36,000 tokens. That leaves room for the default output budget in the 81,920-token context. An explicit `--max-new-tokens` overrides the output budget.
 
-The 81,920-token context and available GPU memory limit the usable duration. Fast speech and frequent speaker changes can exhaust the output budget. Check that the final turns cover the end of the conversation. This example applies to offline Mini inference. The 30B server and the hosted FP8 demo have separate limits.
+The 81,920-token context and available GPU memory limit the usable duration. Fast speech, frequent speaker changes, or long quiet stretches can cause repetition, early stopping, or token-limit truncation. Always check that the final turns cover the end of the conversation, and split into 20-minute segments if needed. This example applies to offline Mini inference. The 30B server and the hosted FP8 demo have separate limits.
 
 ## Results
 

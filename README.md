@@ -6,7 +6,7 @@
 
 <h3>Solving the Cocktail Party: Multi-Speaker ASR &amp; Diarization</h3>
 
-<p><b>dots.scribe-mini</b> · Transcribe <a href="#mini-40min">up to <b>40 minutes</b> of audio</a> in one pass</p>
+<p><b>dots.scribe-mini</b> · Supports <a href="#mini-40min">up to <b>40 minutes</b></a> in one pass (<b>20-minute</b> segments recommended)</p>
 
 <p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-BF16-624AFF.svg" alt="dots.scribe-mini BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
@@ -27,8 +27,7 @@
 ## Latest Update
 
 > [!IMPORTANT]
-> **Up to 40 minutes in one pass by default.** [Run dots.scribe-mini offline](#mini-40min) with no extra flags.
-> Dense speech can still exceed the output token limit.
+> **Supports up to 40 minutes in one pass — 20-minute segments recommended.** [Offline vLLM inference](#mini-40min) runs up to 40 minutes with no extra flags, but 40-minute evaluation is still incomplete; we recommend **20-minute segments** for the most reliable results.
 
 - **2026-12-23** · **[dots.scribe-mini (BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) is now available.** Mini is based on [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). We distilled knowledge from [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) into Mini, then trained it using the same reinforcement learning approach as the 30B model. Mini averaged **14.88% cpWER/cpCER** and **6.26% DER** across six meeting splits. [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
 - **2026-12-22** · Released the [dots.scribe Technical Report](https://arxiv.org/pdf/2612.37240) (`arXiv:2612.37240`), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
@@ -98,7 +97,7 @@ python -m pip install -e '.[mini-vllm]'
 VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
 ```
 
-**Up to 40 minutes in one pass by default.** The offline vLLM command above needs no extra flags. Recordings up to 20 minutes keep the 22,000-token output budget. For longer recordings, Mini automatically expands the audio cache and allows 44,000 output tokens. Dense speech can still exhaust this budget.
+**Supports up to 40 minutes in one pass (20-minute segments recommended).** Recordings up to 20 minutes use the 22,000-token output budget and are the recommended unit while 40-minute evaluation is still being expanded. For recordings over 20 minutes, the offline vLLM command automatically expands the audio cache and raises the default output budget to 44,000 tokens; dense speech or long quiet stretches can still hit output limits or degrade stability, so split into 20-minute segments when needed.
 
 ### dots.scribe 30B · BF16 / FP8
 

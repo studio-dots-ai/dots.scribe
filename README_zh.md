@@ -6,7 +6,7 @@
 
 <h3>直面鸡尾酒会难题：多说话人语音转写与日志</h3>
 
-<p><b>dots.scribe-mini</b> · 单次可转写<a href="#mini-40min">最长 <b>40 分钟</b>的音频</a></p>
+<p><b>dots.scribe-mini</b> · 单次支持<a href="#mini-40min">最长 <b>40 分钟</b></a>（推荐使用 <b>20 分钟</b>分段）</p>
 
 <p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-BF16-624AFF.svg" alt="dots.scribe-mini BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
@@ -27,8 +27,7 @@
 ## 最新动态
 
 > [!IMPORTANT]
-> **默认支持单次转写最长 40 分钟的音频。** [使用 dots.scribe-mini 离线推理](#mini-40min)，无需额外参数。
-> 发言密集时仍可能达到输出 token 上限。
+> **单次支持最长 40 分钟，推荐使用 20 分钟分段。** [离线 vLLM 推理](#mini-40min)无需额外参数即可支持最长 40 分钟，但目前 40 分钟场景的评测尚未完全覆盖，建议优先按 **20 分钟分段**使用以获得更稳定的效果。
 
 - **2026-12-23** · **[dots.scribe-mini（BF16）](https://huggingface.co/dots-studio/dots.scribe-mini) 已开放下载。** Mini 基于 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)，以 [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) 为教师模型进行知识蒸馏，随后沿用 30B 模型的强化学习方法进行训练。六组会议宏平均 cpWER/cpCER 为 **14.88%**，DER 为 **6.26%**。[与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
 - **2026-12-22** · 正式发布 [dots.scribe 技术报告](https://arxiv.org/pdf/2612.37240)（`arXiv:2612.37240`），完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
@@ -98,7 +97,7 @@ python -m pip install -e '.[mini-vllm]'
 VLLM_WORKER_MULTIPROC_METHOD=spawn python -m dots_scribe.mini_vllm meeting.wav --output transcript.json
 ```
 
-**默认支持单次转写 40 分钟会议。** 上面的离线 vLLM 命令无需额外参数。音频不超过 20 分钟时，输出预算仍为 22,000 个 token。超过 20 分钟时，工具会自动扩大音频缓存，并将默认输出预算提高到 44,000 个 token。发言密集时仍可能用尽预算。
+**单次支持最长 40 分钟，推荐使用 20 分钟分段。** 音频不超过 20 分钟时默认预留 22,000 个输出 token，也是目前最推荐的分段长度（40 分钟场景的评测仍在完善中）。超过 20 分钟时，上述离线 vLLM 命令会自动扩大音频缓存并将默认输出预算提高到 44,000 个 token；发言密集或含长静默时仍可能达到上限或影响稳定性，建议按需拆分为 20 分钟分段处理。
 
 ### dots.scribe 30B · BF16 / FP8
 
