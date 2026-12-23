@@ -14,9 +14,9 @@
 
 <p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM_Mini-0.35.0-624AFF.svg" alt="vLLM Mini 0.35.0"> <img src="https://img.shields.io/badge/vLLM_30B-0.32.0-orange.svg" alt="vLLM 30B 0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
 
-<p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="在 Hugging Face Space 体验 FP8"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="交互演示"></a> <a href="docs/dots_scribe_technical_report.pdf"><img src="https://img.shields.io/badge/Technical_Report-PDF-B31B1B.svg" alt="技术报告 (PDF)"></a></p>
+<p><a href="https://huggingface.co/spaces/dots-studio/dots-scribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_HF_Space-Try_FP8-FFD21E.svg" alt="在 Hugging Face Space 体验 FP8"></a> <a href="https://studio-dots-ai.github.io/dots.scribe/"><img src="https://img.shields.io/badge/Demo-9_Examples-6D48C7.svg" alt="交互演示"></a> <a href="https://arxiv.org/pdf/2612.37240"><img src="https://img.shields.io/badge/arXiv-2612.37240-B31B1B.svg" alt="arXiv:2612.37240"></a></p>
 
-**[评测表现](#评测表现)** · **[快速开始](#快速开始)** · **[输出格式](#输出格式)** · **[TM2S 原理](#tm2s-工作原理)** · **[使用文档](docs/USAGE_zh.md)** · **[技术报告](docs/dots_scribe_technical_report.pdf)**
+**[评测表现](#评测表现)** · **[快速开始](#快速开始)** · **[输出格式](#输出格式)** · **[TM2S 原理](#tm2s-工作原理)** · **[使用文档](docs/USAGE_zh.md)** · **[技术报告](https://arxiv.org/pdf/2612.37240)**
 
 <p><a href="README.md">English</a> | <b>简体中文</b></p>
 
@@ -27,7 +27,7 @@
 ## 最新动态
 
 - **2026-12-23** · **[dots.scribe-mini（BF16）](https://huggingface.co/dots-studio/dots.scribe-mini) 已开放下载。** Mini 基于 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)，以 [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) 为教师模型进行知识蒸馏，随后沿用 30B 模型的强化学习方法进行训练。六组会议宏平均 cpWER/cpCER 为 **14.88%**，DER 为 **6.26%**。[与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
-- **2026-12-22** · 正式发布 [dots.scribe 技术报告](docs/dots_scribe_technical_report.pdf)，完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
+- **2026-12-22** · 正式发布 [dots.scribe 技术报告](https://arxiv.org/pdf/2612.37240)（`arXiv:2612.37240`），完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
 - **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
 
 ## 评测表现
@@ -230,10 +230,14 @@ dots.scribe 在训练中使用 **TM2S**（2 秒交错时间锚点）：在 `<|au
 ## 引用
 
 ```bibtex
-@misc{dots_scribe_2026,
-  title  = {dots.scribe Technical Report},
-  author = {dots.scribe Team},
-  year   = {2026}
+@misc{ma2026dotsscribetechnicalreport,
+  title         = {dots.scribe Technical Report},
+  author        = {Yufeng Ma and Jing Peng and Junfeng Tian and Da Zheng and Bohan Li and Hankun Wang and Shi Lian and Changtao Li and Chiyang Zeng and Yun Xing and Yun Tian and La Mi and Hongye Luan and Colin Zhang and Shuai Wang and Kai Yu},
+  year          = {2026},
+  eprint        = {2612.37240},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SD},
+  url           = {https://arxiv.org/pdf/2612.37240}
 }
 ```
 
