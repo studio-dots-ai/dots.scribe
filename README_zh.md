@@ -10,7 +10,7 @@
 
 <p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-BF16-624AFF.svg" alt="dots.scribe-mini BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
-<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://modelscope.cn/models/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/ModelScope-Mini_BF16_%28earlier%29-624AFF.svg" alt="ModelScope Mini BF16（早期版本）"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-30B_BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
+<p><a href="https://huggingface.co/collections/dots-studio/dotsscribe"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-dots.scribe_Collection-FFD21E.svg" alt="Hugging Face 模型合集"></a> <a href="https://modelscope.cn/models/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/ModelScope-Mini_BF16-624AFF.svg" alt="ModelScope Mini BF16"></a> <a href="https://modelscope.ai/models/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/ModelScope-30B_BF16-624AFF.svg" alt="ModelScope BF16"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-green.svg" alt="License: Apache-2.0"></a></p>
 
 <p><img src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg" alt="Python 3.10-3.14"> <img src="https://img.shields.io/badge/vLLM_Mini-0.35.0-624AFF.svg" alt="vLLM Mini 0.35.0"> <img src="https://img.shields.io/badge/vLLM_30B-0.32.0-orange.svg" alt="vLLM 30B 0.32.0"> <img src="https://img.shields.io/badge/Output-JSON_%7C_RTTM_%7C_SRT_%7C_VTT-brightgreen.svg" alt="Output: JSON, RTTM, SRT, VTT"></p>
 
@@ -72,7 +72,7 @@ Mini 均使用 **vLLM BF16 + XGrammar + AntiRep**。六组成绩取 AMI、AliMee
 
 ### dots.scribe-mini
 
-复现 Mini 评测结果或转换 GGUF 时，请使用 [Hugging Face 上的当前 BF16 权重](https://huggingface.co/dots-studio/dots.scribe-mini)。[ModelScope 提供早期版本](https://modelscope.cn/models/dots-studio/dots.scribe-mini)。
+复现 Mini 评测结果或转换 GGUF 时，可从 [Hugging Face](https://huggingface.co/dots-studio/dots.scribe-mini) 或 [ModelScope](https://modelscope.cn/models/dots-studio/dots.scribe-mini) 下载相同的 BF16 权重。
 
 <a id="mini-speech-cpp"></a>
 
