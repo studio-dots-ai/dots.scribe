@@ -6,7 +6,7 @@
 
 <h3>直面鸡尾酒会难题：多说话人语音转写与日志</h3>
 
-<p><b>dots.scribe-mini</b> · 单次支持<a href="#mini-40min">最长 <b>40 分钟</b></a>（推荐使用 <b>20 分钟</b>分段）</p>
+<p><b>dots.scribe-mini</b> · <a href="#mini-speech-cpp">speech.cpp 单次最长 <b>20 分钟</b></a> · <a href="#mini-40min">离线 vLLM 单次最长 <b>40 分钟</b></a></p>
 
 <p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-BF16-624AFF.svg" alt="dots.scribe-mini BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
@@ -27,8 +27,9 @@
 ## 最新动态
 
 > [!IMPORTANT]
-> **单次支持最长 40 分钟，推荐使用 20 分钟分段。** [离线 vLLM 推理](#mini-40min)无需额外参数即可支持最长 40 分钟，但目前 40 分钟场景的评测尚未完全覆盖，建议优先按 **20 分钟分段**使用以获得更稳定的效果。
+> **建议将长录音按 20 分钟切分。** [speech.cpp](#mini-speech-cpp) 单次最长支持 20 分钟。[离线 vLLM](#mini-40min) 无需额外参数即可处理最长 40 分钟的音频，但 40 分钟场景的评测仍不完整。
 
+- **2026-12-24** · **dots.scribe-mini 已支持通过 [speech.cpp 集成分支](https://github.com/nemoramo/speech.cpp/tree/dots-scribe-mini-tm2s) 在 Metal 或 CPU 上本地运行。** 单次最长 **20 分钟**，输出包含说话人标签和分段时间戳。[快速开始](#mini-speech-cpp)
 - **2026-12-23** · **[dots.scribe-mini（BF16）](https://huggingface.co/dots-studio/dots.scribe-mini) 已开放下载。** Mini 基于 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)，以 [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) 为教师模型进行知识蒸馏，随后沿用 30B 模型的强化学习方法进行训练。六组会议宏平均 cpWER/cpCER 为 **14.88%**，DER 为 **6.26%**。[与 30B、MOSS 和 Nemotron 3.5 对比](#mini-benchmarks)
 - **2026-12-22** · 正式发布 [dots.scribe 技术报告](https://arxiv.org/pdf/2612.37240)（`arXiv:2612.37240`），完整介绍 2 秒交错十进制时间锚点（TM2S）、双轨多人合成数据管线、64K 上下文 SFT 与 GSPO-token 后训练方案，以及双语长短会议集、CHiME-8 NOTSOFAR-1、开放域 OOD 对话与单人 ASR 回归全量评测结果。
 - **2026-12-21** · 实验性的[长音频拼接方案](docs/USAGE_zh.md#小时级长音频处理)新增分块完整性检查，改进了重叠切块边界处的短发言去重，并按最终转写结果校验说话人数。
@@ -69,9 +70,23 @@ Mini 均使用 **vLLM BF16 + XGrammar + AntiRep**。六组成绩取 AMI、AliMee
 
 <a id="mini"></a>
 
-### dots.scribe-mini · CPU / CUDA
+### dots.scribe-mini
 
-Mini BF16 权重可从 [Hugging Face（当前版本）](https://huggingface.co/dots-studio/dots.scribe-mini) 或 [ModelScope（早期版本）](https://modelscope.cn/models/dots-studio/dots.scribe-mini) 下载。下文的 Mini 评测结果使用 Hugging Face 当前版本。
+复现 Mini 评测结果或转换 GGUF 时，请使用 [Hugging Face 上的当前 BF16 权重](https://huggingface.co/dots-studio/dots.scribe-mini)。[ModelScope 提供早期版本](https://modelscope.cn/models/dots-studio/dots.scribe-mini)。
+
+<a id="mini-speech-cpp"></a>
+
+#### speech.cpp · Metal / CPU
+
+首次使用请先[编译 speech.cpp 并将 Mini 转换为 GGUF](docs/MINI.md#speech-cpp)。在 speech.cpp 目录下运行以下命令，输入最长 **20 分钟**的 WAV 音频。macOS 默认构建使用 Metal，如需 CPU 推理可加 `--device cpu`。
+
+```bash
+./build/speech asr ./dots.scribe-mini-Q8_0.gguf --speakers --timestamps --format json meeting.wav
+```
+
+C++ 推理默认启用 `json-antirep`。每次调用都会重新计时并分配说话人编号。
+
+#### Transformers
 
 Mini 的 Transformers 和离线 vLLM 入口均默认启用 **XGrammar**（约束 JSON 结构）和 **AntiRep**（抑制复读），无需额外开关。
 

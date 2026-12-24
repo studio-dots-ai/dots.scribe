@@ -6,7 +6,7 @@
 
 <h3>Solving the Cocktail Party: Multi-Speaker ASR &amp; Diarization</h3>
 
-<p><b>dots.scribe-mini</b> · Supports <a href="#mini-40min">up to <b>40 minutes</b></a> in one pass (<b>20-minute</b> segments recommended)</p>
+<p><b>dots.scribe-mini</b> · <a href="#mini-speech-cpp">Up to <b>20 minutes</b> with speech.cpp</a> · <a href="#mini-40min">Up to <b>40 minutes</b> with offline vLLM</a></p>
 
 <p><a href="https://huggingface.co/dots-studio/dots.scribe-mini"><img src="https://img.shields.io/badge/dots.scribe--mini-BF16-624AFF.svg" alt="dots.scribe-mini BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe"><img src="https://img.shields.io/badge/dots.scribe-30B_BF16-007868.svg" alt="dots.scribe 30B BF16"></a> <a href="https://huggingface.co/dots-studio/dots.scribe-fp8"><img src="https://img.shields.io/badge/dots.scribe--fp8-30B_FP8-0072B2.svg" alt="dots.scribe-fp8 30B FP8"></a></p>
 
@@ -27,8 +27,9 @@
 ## Latest Update
 
 > [!IMPORTANT]
-> **Supports up to 40 minutes in one pass — 20-minute segments recommended.** [Offline vLLM inference](#mini-40min) runs up to 40 minutes with no extra flags, but 40-minute evaluation is still incomplete; we recommend **20-minute segments** for the most reliable results.
+> **We recommend 20-minute segments for long recordings.** [speech.cpp](#mini-speech-cpp) accepts up to 20 minutes per call. [Offline vLLM](#mini-40min) supports up to 40 minutes without extra flags, but evaluation at that length is still incomplete.
 
+- **2026-12-24** · **Run dots.scribe-mini locally on Metal or CPU** with the [speech.cpp integration branch](https://github.com/nemoramo/speech.cpp/tree/dots-scribe-mini-tm2s). Transcribe up to **20 minutes** per call with speaker labels and segment timestamps. [Get started](#mini-speech-cpp)
 - **2026-12-23** · **[dots.scribe-mini (BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) is now available.** Mini is based on [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). We distilled knowledge from [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) into Mini, then trained it using the same reinforcement learning approach as the 30B model. Mini averaged **14.88% cpWER/cpCER** and **6.26% DER** across six meeting splits. [Compare with 30B, MOSS and Nemotron 3.5](#mini-benchmarks)
 - **2026-12-22** · Released the [dots.scribe Technical Report](https://arxiv.org/pdf/2612.37240) (`arXiv:2612.37240`), covering interleaved decimal temporal alignment (TM2S), dual-track synthetic multi-party data generation, 64K-context SFT + GSPO-token post-training, and full evaluations across bilingual meetings, CHiME-8 NOTSOFAR-1, open-domain OOD conversations, and single-speaker ASR.
 - **2026-12-21** · The experimental [long-audio recipe](docs/USAGE.md#hour-scale-long-audio) now checks for incomplete chunks, reconciles brief turns at overlapping chunk boundaries, and applies speaker limits to the final transcript.
@@ -69,11 +70,25 @@ Mini scores use **vLLM BF16 + XGrammar + AntiRep**. The six splits cover short a
 
 <a id="mini"></a>
 
-### dots.scribe-mini · CPU / CUDA
+### dots.scribe-mini
 
-Download Mini BF16 from [Hugging Face (current checkpoint)](https://huggingface.co/dots-studio/dots.scribe-mini) or [ModelScope (earlier checkpoint)](https://modelscope.ai/models/dots-studio/dots.scribe-mini). The Mini benchmarks below use the Hugging Face checkpoint.
+Use the [current BF16 checkpoint on Hugging Face](https://huggingface.co/dots-studio/dots.scribe-mini) to reproduce the Mini benchmarks or convert to GGUF. [ModelScope hosts an earlier checkpoint](https://modelscope.ai/models/dots-studio/dots.scribe-mini).
 
-Both Mini entry points enable **XGrammar** for JSON structure and **AntiRep** for repetition control by default. No extra flags are needed.
+<a id="mini-speech-cpp"></a>
+
+#### speech.cpp · Metal / CPU
+
+[Build speech.cpp and convert Mini to GGUF](docs/MINI.md#speech-cpp) once. Then run this command from the speech.cpp directory with a WAV file of up to **20 minutes**. On macOS the default build uses Metal. Add `--device cpu` to run on CPU.
+
+```bash
+./build/speech asr ./dots.scribe-mini-Q8_0.gguf --speakers --timestamps --format json meeting.wav
+```
+
+The C++ runtime uses `json-antirep` by default. Each call starts a new timeline and a new set of speaker labels.
+
+#### Transformers
+
+The Transformers and offline vLLM entry points enable **XGrammar** for JSON structure and **AntiRep** for repetition control by default. No extra flags are needed.
 
 From the repository root, use a separate Python 3.12 environment. The first run downloads 4.70 GB of weights. Audio stays local.
 

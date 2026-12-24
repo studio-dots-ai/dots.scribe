@@ -1,8 +1,8 @@
-# dots.scribe-mini · BF16
+# dots.scribe-mini · BF16 and GGUF
 
 [Hugging Face (current BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) · [ModelScope (earlier BF16)](https://modelscope.ai/models/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
 
-The benchmark results below use the Hugging Face checkpoint.
+Use the Hugging Face checkpoint for the benchmarks and GGUF conversion below.
 
 Mini transcribes a single recording locally, including speaker labels and start and end times in seconds. Mini is based on [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). We distilled knowledge from [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) into Mini, then trained it using the same reinforcement learning approach as the 30B model. The full BF16 checkpoint includes the audio encoder and contains approximately 2.35 billion parameters (4.70 GB).
 
@@ -35,6 +35,48 @@ print(result.to_srt())
 ```
 
 The Python function loads the model on each call. It uses greedy decoding with a compact JSON grammar and repetition control scoped to text loops and duplicate segments. Speaker labels are local to each recording. Check timestamps, speaker counts and overlapping speech before relying on the transcript.
+
+<a id="speech-cpp"></a>
+
+## Run GGUF with speech.cpp on Metal or CPU
+
+Use the [dots.scribe-mini integration branch](https://github.com/nemoramo/speech.cpp/tree/dots-scribe-mini-tm2s) of speech.cpp. It handles English and Mandarin, including overlapping speech. This path accepts **up to 20 minutes per call**. Split longer recordings before running the command. Each file starts at zero with independent speaker labels.
+
+### Build and convert once
+
+Start in a fresh directory with Git, CMake 3.20 or newer, a C++17 compiler, `hf` and `uv`. The commands pin the integration, checkpoint and prompts to compatible revisions. The converter verifies the input hashes. If an older GGUF fails with a missing `qwen3-asr.variant` key, regenerate it with this converter.
+
+```bash
+git clone --branch dots-scribe-mini-tm2s https://github.com/nemoramo/speech.cpp.git
+cd speech.cpp
+git checkout --detach a25de98e03b7a4e26e3b46c58c22d773dc350401
+git submodule update --init --recursive
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target speech-cli -j 4
+
+hf download dots-studio/dots.scribe-mini --revision 4bff64777bedc9154346bfe188262676272f6906 --local-dir mini-hf
+git clone https://github.com/studio-dots-ai/dots.scribe.git dots-scribe
+git -C dots-scribe checkout --detach eece12870cecc3bc68911c2dde66edd39a48ae8c
+uv run --project reference/qwen3-asr --frozen python reference/qwen3-asr/convert_tm2s.py \
+  mini-hf dots-scribe/src/dots_scribe/prompts dots.scribe-mini-F32.gguf
+./build/speech quantize dots.scribe-mini-F32.gguf dots.scribe-mini-Q8_0.gguf --type q8_0
+```
+
+The Q8_0 file is about 2.33 GiB. To make an F16 file instead, use `--type f16` with an output name ending in `-F16.gguf` (about 4.38 GiB). Keep the [license](https://huggingface.co/dots-studio/dots.scribe-mini/blob/4bff64777bedc9154346bfe188262676272f6906/LICENSE) and [attribution](https://huggingface.co/dots-studio/dots.scribe-mini/blob/4bff64777bedc9154346bfe188262676272f6906/ATTRIBUTION.md) with redistributed weights and describe the conversion.
+
+### Transcribe a meeting
+
+Run either command in the same directory. The compiled CLI reads the GGUF directly without Python.
+
+```bash
+# Metal on macOS with the default build
+./build/speech asr ./dots.scribe-mini-Q8_0.gguf --speakers --timestamps --format json meeting.wav
+
+# CPU
+./build/speech asr ./dots.scribe-mini-Q8_0.gguf --device cpu --speakers --timestamps --format json meeting.wav
+```
+
+The default `json-antirep` mode combines a native TM2S JSON grammar with repetition control. Read `speaker`, `start`, `end` (seconds) and `text` from each item in `segments`. Check for `untimed` or an incomplete result before using the timestamps. The [Mini benchmarks](#results) use the BF16 evaluation pipeline and do not measure GGUF accuracy.
 
 ## Offline vLLM
 
@@ -83,7 +125,7 @@ The first four rows are unweighted averages across short and long splits of AMI,
 
 Mini scores come from the BF16 vLLM evaluation with XGrammar JSON constraints and AntiRep. The local Transformers example can produce different results. The 30B scores come from the original dots.scribe evaluation. For [NVIDIA Nemotron 3.5 Transcribe](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B) at revision `9d8cd6b7`, we used untimed speaker turns for cpWER/cpCER and the built-in Sortformer for diarization and overlap. The table above reports untimed transcription error. The overview uses the time-constrained scores below.
 
-MOSS-Transcribe-Diarize (0.9B) results come from Tables 2 and 3 of the [dots.scribe technical report](dots_scribe_technical_report.pdf). We averaged the six displayed per-split scores and rounded half up to two decimals. Rounding can affect the last digit. The 30B cpWER/cpCER here follows the original head-to-head comparison (14.31%, versus 14.30% in Table 2). For Nemotron the untimed six-split score is 29.10%. Table 2 instead uses CTC-backfilled timestamps in its main rows.
+MOSS-Transcribe-Diarize (0.9B) results come from Tables 2 and 3 of the [dots.scribe technical report](https://arxiv.org/pdf/2612.37240). We averaged the six displayed per-split scores and rounded half up to two decimals. Rounding can affect the last digit. The 30B cpWER/cpCER here follows the original head-to-head comparison (14.31%, versus 14.30% in Table 2). For Nemotron the untimed six-split score is 29.10%. Table 2 instead uses CTC-backfilled timestamps in its main rows.
 
 ### Time-constrained transcription
 
