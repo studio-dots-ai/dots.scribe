@@ -1,6 +1,8 @@
 # dots.scribe-mini · BF16 and GGUF
 
-[BF16 weights on Hugging Face](https://huggingface.co/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
+[Hugging Face (current BF16)](https://huggingface.co/dots-studio/dots.scribe-mini) · [ModelScope (earlier BF16)](https://modelscope.ai/models/dots-studio/dots.scribe-mini) · [Results](#results) · [中文快速开始](../README_zh.md#mini)
+
+Use the Hugging Face checkpoint for the benchmarks and GGUF conversion below.
 
 Mini transcribes a single recording locally, including speaker labels and start and end times in seconds. Mini is based on [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). We distilled knowledge from [dots.scribe 30B](https://huggingface.co/dots-studio/dots.scribe) into Mini, then trained it using the same reinforcement learning approach as the 30B model. The full BF16 checkpoint includes the audio encoder and contains approximately 2.35 billion parameters (4.70 GB).
 
